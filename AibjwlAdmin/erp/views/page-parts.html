@@ -1,0 +1,171 @@
+        <!-- ===== 配件仓库 · 配件编码 ===== -->
+        <div v-if="page==='partsCode'">
+          <div class="page-title">
+            <div><h2>配件编码</h2><div class="sub">机配件备件档案 · 编码 / 规格 / 适用设备 / 安全库存 · 建档与维护</div></div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" @click="loadStock('part')"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="primary" @click="openStockDlg('part', null)"><el-icon><Plus/></el-icon>&nbsp;配件建档</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">配件品类</div><div class="kpi-value">{{ partsSummary.types }} 种</div></div>
+            <div class="kpi violet"><div class="kpi-label">库存总件数</div><div class="kpi-value">{{ partsSummary.qty }} 件</div></div>
+            <div class="kpi orange clickable" title="点击查看低库存明细" @click="partsLowDlg.show = true">
+              <div class="kpi-label">低库存预警</div><div class="kpi-value">{{ partsSummary.low }} 项</div>
+              <div class="kpi-trend" :class="partsSummary.low > 0 ? 'down' : ''">{{ partsSummary.low > 0 ? '低于安全库存' : '库存充足' }}</div>
+            </div>
+            <div class="kpi cyan"><div class="kpi-label">本月领用</div><div class="kpi-value">{{ partsSummary.monthOut }} 件</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>配件库存 · 备件管理</h3>
+              <el-input v-model="partsKw" placeholder="编号 / 名称 / 适用设备" size="large" style="width:320px" clearable :prefix-icon="Search"></el-input>
+            </div>
+            <el-table :data="partsFiltered" size="small" stripe>
+              <el-table-column prop="Code" label="编号" width="95"></el-table-column>
+              <el-table-column prop="Name" label="配件名称" min-width="130">
+                <template #default="{row}"><b>{{ row.Name }}</b></template>
+              </el-table-column>
+              <el-table-column prop="Spec" label="规格" min-width="130"></el-table-column>
+              <el-table-column prop="Device" label="适用设备" width="110"></el-table-column>
+              <el-table-column prop="Unit" label="单位" width="60" align="center"></el-table-column>
+              <el-table-column label="库存数量" width="95" align="right">
+                <template #default="{row}"><b :style="{color: Number(row.Qty) <= Number(row.SafeQty) ? '#ef4444' : ''}">{{ row.Qty }}</b></template>
+              </el-table-column>
+              <el-table-column prop="SafeQty" label="安全库存" width="90" align="right"></el-table-column>
+              <el-table-column label="状态" width="88">
+                <template #default="{row}"><el-tag size="small" :type="Number(row.Qty) <= Number(row.SafeQty) ? 'danger' : 'success'" effect="plain">{{ Number(row.Qty) <= Number(row.SafeQty) ? '低库存' : '正常' }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="LastMove" label="最近动态" width="95">
+                <template #default="{row}">{{ row.LastMove || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="215" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" text type="success" @click="openUse(row, '入库', 'parts')">入库</el-button>
+                  <el-button size="small" text type="warning" @click="openUse(row, '领用', 'parts')">领用</el-button>
+                  <el-button size="small" text type="info" @click="showMoves(row)">流水</el-button>
+                  <el-button v-if="user && (user.role==='厂长' || user.role==='管理员')" size="small" text type="primary" @click="openStockDlg('part', row)">编辑</el-button>
+                </template>
+              </el-table-column>
+              <template #empty><div style="padding:30px;color:#999">暂无配件档案</div></template>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- ===== 配件入库单 ===== -->
+        <div v-if="page==='partsIn'">
+          <div class="page-title">
+            <div><h2>配件入库单</h2><div class="sub">备件采购到货 / 退料入库登记 · 登记后自动增加库存并记流水</div></div>
+            <div style="display:flex;gap:10px">
+              <el-input v-model="partsInKw" placeholder="编号 / 名称 / 来源 / 经办人" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+              <el-button size="small" @click="loadPartMoves"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="primary" :disabled="isViewer" @click="openPartDoc('入库')"><el-icon><Plus/></el-icon>&nbsp;新建入库单</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi green"><div class="kpi-label">本月入库件数</div><div class="kpi-value">{{ partsInStats.monthQty }} 件</div></div>
+            <div class="kpi blue"><div class="kpi-label">本月入库单数</div><div class="kpi-value">{{ partsInStats.monthCnt }} 笔</div></div>
+            <div class="kpi violet"><div class="kpi-label">涉及配件</div><div class="kpi-value">{{ partsInStats.types }} 种</div></div>
+            <div class="kpi cyan"><div class="kpi-label">累计入库件数</div><div class="kpi-value">{{ partsInStats.totalQty }} 件</div><div class="kpi-trend">最近 500 笔内</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>配件入库记录</h3></div>
+            <el-table :data="partsInRows" size="small" stripe>
+              <el-table-column prop="Date" label="入库日期" width="110"></el-table-column>
+              <el-table-column prop="Code" label="配件编号" width="110"></el-table-column>
+              <el-table-column prop="Name" label="配件名称" min-width="140"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+              <el-table-column prop="Spec" label="规格" min-width="130"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+              <el-table-column prop="Unit" label="单位" width="60" align="center"></el-table-column>
+              <el-table-column label="入库数量" width="95" align="right"><template #default="{row}"><b style="color:#16a34a">+{{ row.Qty }}</b></template></el-table-column>
+              <el-table-column prop="Reason" label="来源 / 说明" min-width="140"><template #default="{row}">{{ row.Reason || '—' }}</template></el-table-column>
+              <el-table-column prop="Operator" label="经办人" width="100"><template #default="{row}">{{ row.Operator || '—' }}</template></el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!partsInRows.length">暂无入库记录</div>
+          </div>
+        </div>
+
+        <!-- ===== 配件出库单 ===== -->
+        <div v-if="page==='partsOut'">
+          <div class="page-title">
+            <div><h2>配件出库单</h2><div class="sub">维修领用出库登记 · 库存不足自动拦截 · 领用记录可追溯</div></div>
+            <div style="display:flex;gap:10px">
+              <el-input v-model="partsOutKw" placeholder="编号 / 名称 / 用途 / 领用人" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+              <el-button size="small" @click="loadPartMoves"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="warning" :disabled="isViewer" @click="openPartDoc('领用')"><el-icon><Plus/></el-icon>&nbsp;新建出库单</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi orange"><div class="kpi-label">本月出库件数</div><div class="kpi-value">{{ partsOutStats.monthQty }} 件</div></div>
+            <div class="kpi blue"><div class="kpi-label">本月出库单数</div><div class="kpi-value">{{ partsOutStats.monthCnt }} 笔</div></div>
+            <div class="kpi violet"><div class="kpi-label">涉及配件</div><div class="kpi-value">{{ partsOutStats.types }} 种</div></div>
+            <div class="kpi cyan"><div class="kpi-label">累计出库件数</div><div class="kpi-value">{{ partsOutStats.totalQty }} 件</div><div class="kpi-trend">最近 500 笔内</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>配件出库记录</h3></div>
+            <el-table :data="partsOutRows" size="small" stripe>
+              <el-table-column prop="Date" label="出库日期" width="110"></el-table-column>
+              <el-table-column prop="Code" label="配件编号" width="110"></el-table-column>
+              <el-table-column prop="Name" label="配件名称" min-width="140"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+              <el-table-column prop="Spec" label="规格" min-width="130"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+              <el-table-column prop="Unit" label="单位" width="60" align="center"></el-table-column>
+              <el-table-column label="出库数量" width="95" align="right"><template #default="{row}"><b style="color:#ea580c">-{{ row.Qty }}</b></template></el-table-column>
+              <el-table-column prop="Reason" label="用途 / 说明" min-width="140"><template #default="{row}">{{ row.Reason || '—' }}</template></el-table-column>
+              <el-table-column prop="Operator" label="领用人" width="100"><template #default="{row}">{{ row.Operator || '—' }}</template></el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!partsOutRows.length">暂无出库记录</div>
+          </div>
+        </div>
+
+        <!-- ===== 配件出库查询 ===== -->
+        <div v-if="page==='partsQuery'">
+          <div class="page-title">
+            <div><h2>配件出库查询</h2><div class="sub">按配件 / 领用人 / 日期区间查询领用记录 · 统计领用频次与数量</div></div>
+            <div><el-button size="small" @click="loadPartMoves"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">出库笔数</div><div class="kpi-value">{{ pqStats.cnt }} 笔</div></div>
+            <div class="kpi orange"><div class="kpi-label">出库总件数</div><div class="kpi-value">{{ pqStats.qty }} 件</div></div>
+            <div class="kpi violet"><div class="kpi-label">涉及配件</div><div class="kpi-value">{{ pqStats.types }} 种</div></div>
+            <div class="kpi cyan"><div class="kpi-label">涉及领用人</div><div class="kpi-value">{{ pqStats.who }} 人</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>查询条件</h3>
+              <span style="font-size:12px;color:#94a3b8">数据范围：最近 500 条出库记录</span>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <el-input v-model="pqKw" placeholder="配件编号 / 名称 / 规格" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+              <el-select v-model="pqWho" placeholder="领用人" size="small" style="width:140px" clearable filterable>
+                <el-option v-for="w in pqWhoOptions" :key="w" :label="w" :value="w"></el-option>
+              </el-select>
+              <el-date-picker v-model="pqFrom" type="date" size="small" placeholder="开始日期" value-format="YYYY-MM-DD" style="width:150px"></el-date-picker>
+              <span style="color:#94a3b8;font-size:12px">至</span>
+              <el-date-picker v-model="pqTo" type="date" size="small" placeholder="结束日期" value-format="YYYY-MM-DD" style="width:150px"></el-date-picker>
+              <el-button size="small" @click="resetPartQuery">重置</el-button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>出库明细</h3></div>
+            <el-table :data="pqRows" size="small" stripe>
+              <el-table-column prop="Date" label="出库日期" width="110"></el-table-column>
+              <el-table-column prop="Code" label="配件编号" width="110"></el-table-column>
+              <el-table-column prop="Name" label="配件名称" min-width="140"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+              <el-table-column prop="Spec" label="规格" min-width="120"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+              <el-table-column label="数量" width="90" align="right"><template #default="{row}">{{ row.Qty }} {{ row.Unit }}</template></el-table-column>
+              <el-table-column prop="Reason" label="用途" min-width="140"><template #default="{row}">{{ row.Reason || '—' }}</template></el-table-column>
+              <el-table-column prop="Operator" label="领用人" width="100"><template #default="{row}">{{ row.Operator || '—' }}</template></el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!pqRows.length">没有符合条件的出库记录</div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>按配件汇总</h3></div>
+            <el-table :data="pqByItem" size="small" stripe>
+              <el-table-column prop="Code" label="配件编号" width="110"></el-table-column>
+              <el-table-column prop="Name" label="配件名称" min-width="150"></el-table-column>
+              <el-table-column prop="Spec" label="规格" min-width="120"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+              <el-table-column prop="Times" label="领用次数" width="100" align="right"></el-table-column>
+              <el-table-column label="领用合计" width="120" align="right"><template #default="{row}"><b>{{ row.Qty }} {{ row.Unit }}</b></template></el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!pqByItem.length">没有符合条件的记录</div>
+          </div>
+        </div>

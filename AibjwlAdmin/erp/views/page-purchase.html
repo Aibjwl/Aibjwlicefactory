@@ -1,0 +1,46 @@
+        <!-- ===== 染化料采购 ===== -->
+        <div v-if="page==='purchase'">
+          <div class="page-title">
+            <div><h2>染化料采购</h2><div class="sub">安全库存预警 → 采购申请 → 审批 → 到货 IQC → 入库</div></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">本月采购额</div><div class="kpi-value">¥ 0.00</div></div>
+            <div class="kpi red"><div class="kpi-label">库存预警</div><div class="kpi-value">{{ stockAlerts.length }} 项</div><div class="kpi-trend down" v-if="stockAlerts.length > 0">低于安全库存</div></div>
+            <div class="kpi orange"><div class="kpi-label">在途订单</div><div class="kpi-value">{{ purchaseOrders.length }} 单</div></div>
+            <div class="kpi green"><div class="kpi-label">到货检验合格率</div><div class="kpi-value">0%</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>库存预警（染化料 + 配件 · 实时）</h3><el-tag size="small" type="danger" effect="plain" v-if="stockAlerts.length">{{ stockAlerts.length }} 项待补货</el-tag></div>
+            <el-table :data="stockAlerts" size="small" stripe>
+              <el-table-column label="类别" width="90">
+                <template #default="{row}"><el-tag size="small" :type="row.Kind==='染化料'?'danger':'primary'" effect="plain">{{ row.Kind }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Code" label="编码" width="90"></el-table-column>
+              <el-table-column prop="Name" label="物料名称" min-width="150"></el-table-column>
+              <el-table-column prop="Spec" label="规格" width="110"></el-table-column>
+              <el-table-column label="当前库存" width="100" align="right">
+                <template #default="{row}"><b style="color:#ef4444">{{ row.Qty.toLocaleString() }} {{ row.Unit }}</b></template>
+              </el-table-column>
+              <el-table-column label="安全库存" width="100" align="right">
+                <template #default="{row}">{{ row.SafeQty.toLocaleString() }} {{ row.Unit }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{row}"><el-tag size="small" type="danger">需补货</el-tag></template>
+              </el-table-column>
+              <template #empty><div style="padding:30px;color:#999">库存充足 · 暂无低于安全库存的物料</div></template>
+            </el-table>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>在途采购订单</h3></div>
+            <el-table :data="purchaseOrders" size="small" stripe>
+              <el-table-column prop="code" label="采购单号" width="140"></el-table-column>
+              <el-table-column prop="supplier" label="供应商" min-width="140"></el-table-column>
+              <el-table-column prop="items" label="物料" min-width="180"></el-table-column>
+              <el-table-column prop="amount" label="金额" width="110" align="right"></el-table-column>
+              <el-table-column prop="eta" label="预计到货" width="100"></el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{row}"><el-tag size="small" :type="row.tag">{{ row.tagText }}</el-tag></template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>

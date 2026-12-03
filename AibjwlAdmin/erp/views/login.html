@@ -1,0 +1,35 @@
+  <!-- 登录窗口 -->
+  <div v-if="!user" class="login-page">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-logo"><img src="assets/img/logo.png" alt="logo"></div>
+        <h1>智染云 ERP</h1>
+        <div class="slogan">印染行业数字化管理平台</div>
+        <ul class="login-feats">
+          <li>白胚入库 · 一缸一码追溯</li>
+          <li>订单登记 · 开卡流转</li>
+          <li>刷卡工序 · 服务器回传</li>
+          <li>成品入库 · 出厂追踪</li>
+        </ul>
+      </div>
+      <div class="login-form">
+        <div class="win-controls login-float">
+          <div class="win-btn" title="最小化" @click="winMin"><el-icon><minus></minus></el-icon></div>
+          <div class="win-btn" title="最大化" @click="winMax"><el-icon><fullscreen></fullscreen></el-icon></div>
+          <div class="win-btn close" title="关闭" @click="winClose"><el-icon><close></close></el-icon></div>
+        </div>
+        <h2>欢迎登录</h2>
+        <div class="sub">请输入账号密码进入工作台</div>
+        <el-form @submit.prevent>
+          <el-form-item>
+            <el-input v-model="loginForm.username" placeholder="用户名" size="large" :prefix-icon="UserIcon" clearable></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-input v-model="loginForm.password" type="password" placeholder="密码" size="large" :prefix-icon="LockIcon" show-password @keyup.enter="doLogin"></el-input>
+          </el-form-item>
+          <el-button type="primary" size="large" style="width:100%;margin-top:4px" :loading="loginLoading" @click="doLogin">登 录</el-button>
+          <div class="login-forgot" @click="forgotPassword">忘记密码？</div>
+        </el-form>
+      </div>
+    </div>
+  </div>

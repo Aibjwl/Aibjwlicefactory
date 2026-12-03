@@ -1,0 +1,39 @@
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  /* 不透明底：即使插件窗口未创建/无信号，也不会透出桌面或父页面背景 */
+  background-color: #050c18;
+  background-image:
+    linear-gradient(rgba(96, 165, 250, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(96, 165, 250, .05) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 44%, #12233d 0%, #050c18 72%);
+  background-size: 40px 40px, 40px 40px, 100% 100%;
+  color: #e2e8f0;
+  font-family: "Microsoft YaHei", sans-serif;
+}
+#player {
+  position: absolute;
+  inset: 0;
+  background-color: #050c18;
+}
+.status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 20;
+  max-width: 82%;
+  padding: 8px 14px;
+  border: 1px solid rgba(148, 163, 184, .22);
+  border-radius: 7px;
+  background: rgba(2, 6, 23, .86);
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.status.hidden { display: none; }
+.status.error { color: #fecaca; border-color: rgba(239, 68, 68, .34); }

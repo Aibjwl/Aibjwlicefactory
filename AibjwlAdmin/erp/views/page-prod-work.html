@@ -1,0 +1,52 @@
+        <!-- ===== 工序登记（刷卡终端结果） ===== -->
+        <div v-if="page==='prodWork'">
+          <div class="page-title">
+            <div><h2>工序登记</h2><div class="sub">流程卡扫码与工号登记的工序完成记录 · 按员工和流程汇总，用于财务统计</div></div>
+            <div class="grey-toolbar" style="margin:0">
+              <el-date-picker v-model="prodWork.month" type="month" value-format="YYYY-MM" format="YYYY年MM月"
+                size="small" style="width:125px" @change="loadProductionWork"></el-date-picker>
+              <el-input v-model="prodWork.keyword" placeholder="缸号 / 工号 / 姓名 / 流程" size="small" clearable
+                :prefix-icon="Search" style="width:220px" @keyup.enter="loadProductionWork"></el-input>
+              <el-button size="small" @click="loadProductionWork">查询</el-button>
+              <el-button size="small" type="primary" plain :disabled="!prodWork.summary.length" @click="exportProductionWork">导出汇总</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">登记人次</div><div class="kpi-value">{{ prodWork.stats.recordCount || 0 }}</div><div class="kpi-trend">本月工序完成记录</div></div>
+            <div class="kpi cyan"><div class="kpi-label">参与员工</div><div class="kpi-value">{{ prodWork.stats.employeeCount || 0 }}</div><div class="kpi-trend">按员工工号去重</div></div>
+            <div class="kpi violet"><div class="kpi-label">涉及流程</div><div class="kpi-value">{{ prodWork.stats.processCount || 0 }}</div><div class="kpi-trend">实际发生工序</div></div>
+            <div class="kpi green"><div class="kpi-label">累计登记数量</div><div class="kpi-value">{{ Number(prodWork.stats.quantity || 0).toLocaleString('zh-CN') }}</div><div class="kpi-trend">按整缸数量累计</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>员工工序汇总</h3>
+              <el-tag size="small" effect="plain">{{ prodWork.summary.length }} 组</el-tag>
+            </div>
+            <el-table :data="prodWork.summary" size="small" stripe v-loading="prodWork.loading" empty-text="本月暂无工序登记">
+              <el-table-column prop="EmployeeNo" label="工号" width="110"><template #default="{row}"><span class="code">{{ row.EmployeeNo }}</span></template></el-table-column>
+              <el-table-column prop="EmpName" label="员工" width="110"></el-table-column>
+              <el-table-column prop="Dept" label="部门" min-width="120"></el-table-column>
+              <el-table-column prop="ProcessName" label="流程" width="100"><template #default="{row}"><el-tag size="small" effect="plain">{{ row.ProcessName }}</el-tag></template></el-table-column>
+              <el-table-column prop="RecordCount" label="完成次数" width="100" align="right"></el-table-column>
+              <el-table-column prop="CompletedPieces" label="完成匹数" width="100" align="right"></el-table-column>
+              <el-table-column label="整缸数量" width="150" align="right"><template #default="{row}">{{ Number(row.TotalQuantity || 0).toLocaleString('zh-CN') }} {{ row.Unit || '' }}</template></el-table-column>
+              <el-table-column label="采集重量" width="120" align="right"><template #default="{row}">{{ Number(row.TotalWeightKg || 0) > 0 ? Number(row.TotalWeightKg).toFixed(2) + ' kg' : '—' }}</template></el-table-column>
+            </el-table>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>登记明细</h3><span class="grey-subtle">最近 1000 条</span></div>
+            <el-table :data="prodWork.records" size="small" stripe v-loading="prodWork.loading" empty-text="暂无登记明细">
+              <el-table-column prop="RegisteredAtText" label="登记时间" width="155"></el-table-column>
+              <el-table-column prop="OrderNo" label="缸号" width="125"><template #default="{row}"><span class="code">{{ row.OrderNo }}</span></template></el-table-column>
+              <el-table-column prop="EmployeeNo" label="工号" width="105"></el-table-column>
+              <el-table-column prop="EmpName" label="员工" width="105"></el-table-column>
+              <el-table-column prop="ProcessName" label="流程" width="95"></el-table-column>
+              <el-table-column label="数量" width="135" align="right"><template #default="{row}">{{ Number(row.Quantity || 0).toLocaleString('zh-CN') }} {{ row.Unit }}</template></el-table-column>
+              <el-table-column label="完成匹数" width="100" align="right"><template #default="{row}">{{ row.CompletedPieces || 0 }} 匹</template></el-table-column>
+              <el-table-column prop="CarNo" label="车号" width="110"><template #default="{row}">{{ row.CarNo || '—' }}</template></el-table-column>
+              <el-table-column label="采集重量" width="110" align="right"><template #default="{row}">{{ Number(row.WeightKg || 0) > 0 ? Number(row.WeightKg).toFixed(2) + ' kg' : '—' }}</template></el-table-column>
+              <el-table-column label="工艺状态" width="100"><template #default="{row}"><el-tag size="small" :type="row.ProcessCompleted ? 'success' : 'warning'">{{ row.ProcessCompleted ? '已完成' : '登记中' }}</el-tag></template></el-table-column>
+              <el-table-column prop="DeviceName" label="登记终端" min-width="150"><template #default="{row}">{{ row.DeviceName || '刷卡终端' }}</template></el-table-column>
+            </el-table>
+          </div>
+        </div>

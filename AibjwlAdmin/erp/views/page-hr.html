@@ -1,0 +1,866 @@
+        <!-- ===== 员工管理（人事·组织架构） ===== -->
+        <div v-if="page==='hr' && hrView==='main'">
+          <div class="page-title">
+            <div><h2>员工管理</h2><div class="sub">组织架构 · 点击人员可编辑档案（离职人员不显示）</div></div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" type="primary" @click="openEmp(false)"><el-icon><plus></plus></el-icon>&nbsp;新增员工</el-button>
+            </div>
+          </div>
+          <div class="grid" style="grid-template-columns:440px 1fr;gap:12px;margin-top:12px;align-items:start">
+            <div class="card org-card">
+              <div class="org-header">
+                <img src="assets/img/logo.png" class="org-logo" alt="">
+                <div>
+                  <div class="org-comp">{{ (syscfg.company || '智染云科技') + ' · ' + (syscfg.factory || '染色一厂') }}</div>
+                  <div class="org-sub">在职 {{ employees.filter(e => e.Status==='在职').length }} 人 · {{ [...new Set(employees.filter(e => e.Status==='在职').map(e => e.Dept))].length }} 个部门</div>
+                </div>
+              </div>
+              <div class="org-tools">
+                <el-input v-model="empKw" placeholder="搜索成员、部门、角色" clearable :prefix-icon="Search"></el-input>
+                <div class="org-btns">
+                  <el-button plain @click="addDept"><el-icon><avatar></avatar></el-icon>&nbsp;添加子部门</el-button>
+                  <el-button plain @click="deptMngShow = true"><el-icon><setting></setting></el-icon>&nbsp;部门管理</el-button>
+                </div>
+              </div>
+              <el-tree ref="orgTree" :data="orgTree" node-key="id" :default-expanded-keys="['company']" :expand-on-click-node="false" :indent="22" class="org-tree" :filter-node-method="filterNode" @node-click="onTreeClick">
+                <template #default="{ data }">
+                  <span class="org-row" :class="'r-' + data.type" @click="data.type === 'person' && openEmp(data.emp)">
+                    <template v-if="data.type === 'company'">
+                      <el-icon class="org-ic comp"><officebuilding></officebuilding></el-icon>
+                      <span class="org-name">{{ data.label }}</span>
+                      <span class="org-badge">{{ data.count }} 人</span>
+                    </template>
+                    <template v-else-if="data.type === 'dept'">
+                      <el-icon class="org-ic"><folder></folder></el-icon>
+                      <span class="org-name">{{ data.label }}</span>
+                      <span class="org-badge">{{ data.count }} 人</span>
+                    </template>
+                    <template v-else>
+                      <span class="org-face" :style="data.emp.Gender === '女' ? 'background:#fdf2f8;color:#db2777' : 'background:var(--menu-active-bg);color:var(--primary)'">{{ data.emp.Name[0] }}</span>
+                      <span class="org-name">{{ data.emp.Name }}</span>
+                      <span class="org-pos">{{ data.emp.Position || '—' }}</span>
+                      <span class="org-edit" @click.stop="openEmp(data.emp)">编辑</span>
+                    </template>
+                  </span>
+                </template>
+              </el-tree>
+            </div>
+            <div class="card dept-staff" v-if="selectedDept">
+              <div class="ds-head">
+                <div class="ds-title">
+                  <span class="ds-back" @click="selectedDept = ''"><el-icon><arrow-left></arrow-left></el-icon>&nbsp;返回</span>
+                  <h3 style="margin:0">{{ selectedDept }} · {{ deptStaff.length }} 人</h3>
+                </div>
+                <el-button size="small" type="primary" plain @click="openEmp(false)"><el-icon><plus></plus></el-icon>&nbsp;新增</el-button>
+              </div>
+              <div class="ds-body">
+                <div class="np-empty" v-if="!deptStaff.length">该部门暂无在职员工</div>
+                <div class="ds-row" v-for="m in deptStaff" :key="m.Id">
+                  <span class="org-face" :style="m.Gender === '女' ? 'background:#fdf2f8;color:#db2777' : 'background:var(--menu-active-bg);color:var(--primary)'">{{ m.Name[0] }}</span>
+                  <div class="ds-main">
+                    <div class="ds-name">{{ m.Name }} <span class="ds-pos">{{ m.Position || '—' }}</span> <span class="ds-tenure">{{ workYears(m.HireDate) }}</span></div>
+                    <div class="ds-meta">{{ m.Gender }} · {{ m.Education || '—' }} · {{ m.Phone || '未登记电话' }}</div>
+                  </div>
+                  <div class="ds-act">
+                    <el-button link type="primary" size="small" @click="openEmp(m)">编辑</el-button>
+                    <el-button v-if="m.Status==='在职'" link type="warning" size="small" @click="empLeave(m)">离职</el-button>
+                    <el-button link type="danger" size="small" @click="empDel(m)">删除</el-button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card hr-panel" v-else>
+              <div class="hp-title">人事快捷功能</div>
+              <div class="hp-grid">
+                <div class="hp-item" @click="openEmp(false)">
+                  <div class="hp-ico" style="background:var(--menu-active-bg);color:var(--primary)"><el-icon><userfilled></userfilled></el-icon></div>
+                  <span>办理入职</span>
+                </div>
+                <div class="hp-item" @click="hrView='archive'">
+                  <div class="hp-ico" style="background:#ecfdf5;color:#059669"><el-icon><notebook></notebook></el-icon></div>
+                  <span>员工档案</span>
+                </div>
+                <div class="hp-item" @click="dormShow = true">
+                  <div class="hp-ico" style="background:#fff7ed;color:#ea580c"><el-icon><house></house></el-icon></div>
+                  <span>宿舍管理</span>
+                </div>
+                <div class="hp-item" @click="handoverShow = true">
+                  <div class="hp-ico" style="background:#fdf2f8;color:#db2777"><el-icon><documentchecked></documentchecked></el-icon></div>
+                  <span>离职交接</span>
+                </div>
+                <div class="hp-item" @click="openAttendance()">
+                  <div class="hp-ico" style="background:var(--menu-active-bg);color:var(--primary)"><el-icon><alarmclock></alarmclock></el-icon></div>
+                  <span>考勤打卡</span>
+                </div>
+                <div class="hp-item" @click="openAttGroups()">
+                  <div class="hp-ico" style="background:var(--menu-active-bg);color:var(--primary)"><el-icon><clock></clock></el-icon></div>
+                  <span>考勤组</span>
+                </div>
+                <div class="hp-item" @click="openSalary()">
+                  <div class="hp-ico" style="background:#ecfeff;color:#0891b2"><el-icon><money></money></el-icon></div>
+                  <span>薪资管理</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 成品检验定等对话框 -->
+          <el-dialog v-model="fgGradeDlg.show" :title="'成品检验定等 · ' + (fgGradeDlg.batch ? fgGradeDlg.batch.BatchNo : '')" width="400px" append-to-body>
+            <el-form label-width="90px">
+              <el-form-item label="成品等级">
+                <el-radio-group v-model="fgGradeDlg.Grade">
+                  <el-radio value="一等品">一等品</el-radio>
+                  <el-radio value="二等品">二等品</el-radio>
+                  <el-radio value="回修">回修</el-radio>
+                  <el-radio value="待检">待检</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="库位">
+                <el-select v-model="fgGradeDlg.Location" placeholder="选择库位（可输入）" filterable allow-create clearable default-first-option style="width:100%">
+                  <el-option v-for="l in locOptions" :key="l" :label="l" :value="l"></el-option>
+                </el-select>
+              </el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="fgGradeDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="fgGradeDlg.saving" @click="submitFgGrade">确认定等</el-button>
+            </template>
+          </el-dialog>
+
+        </div>
+
+        <!-- ===== 员工档案（页面模式） ===== -->
+        <div v-if="page==='hr' && hrView==='attgroup'">
+          <div class="page-title">
+            <div>
+              <h2><el-button size="small" text @click="hrView='main'" style="margin-right:6px"><el-icon><ArrowLeft/></el-icon></el-button>考勤组管理</h2>
+              <div class="sub">按组设定班次（上下班时间 / 工作日）· 打卡、迟到早退判定、薪资加班折算均按员工所属考勤组执行</div>
+            </div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" @click="loadAttGroups"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button v-if="!isViewer" size="small" type="primary" @click="openAgDlg(null)"><el-icon><Plus/></el-icon>&nbsp;新建考勤组</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(3,1fr)">
+            <div class="kpi blue"><div class="kpi-label">考勤组数量</div><div class="kpi-value">{{ ag.list.length }} 组</div></div>
+            <div class="kpi orange"><div class="kpi-label">未分组员工</div><div class="kpi-value">{{ ag.unassigned }} 人</div><div class="kpi-trend">未分组跟随全局默认班次</div></div>
+            <div class="kpi violet"><div class="kpi-label">全局默认班次</div><div class="kpi-value" style="font-size:22px;line-height:2">{{ att.workStart }} - {{ att.workEnd }}</div><div class="kpi-trend">考勤规则中可调</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>考勤组列表</h3><el-tag size="small" effect="plain">修改班次即时生效 · 不追溯已打卡记录</el-tag></div>
+            <el-table :data="ag.list" size="small" stripe v-loading="ag.loading">
+              <el-table-column prop="Name" label="组名" width="140">
+                <template #default="{row}"><b>{{ row.Name }}</b></template>
+              </el-table-column>
+              <el-table-column label="班次时间" width="140" align="center">
+                <template #default="{row}"><el-tag size="small" type="primary" effect="plain">{{ row.WorkStart }} - {{ row.WorkEnd }}<template v-if="row.WorkEnd <= row.WorkStart">（次日）</template></el-tag></template>
+              </el-table-column>
+              <el-table-column label="工作日" min-width="180">
+                <template #default="{row}">{{ agDays(row.WorkDays) }}</template>
+              </el-table-column>
+              <el-table-column prop="MemberCount" label="组内成员" width="100" align="center">
+                <template #default="{row}"><b :style="{color: row.MemberCount ? '' : '#94a3b8'}">{{ row.MemberCount }} 人</b></template>
+              </el-table-column>
+              <el-table-column prop="Remark" label="备注" min-width="150">
+                <template #default="{row}">{{ row.Remark || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="CreatedAt" label="创建日期" width="105"></el-table-column>
+              <el-table-column label="操作" width="220" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" text type="primary" @click="openAgMembers(row)">成员（{{ row.MemberCount }}）</el-button>
+                  <el-button v-if="!isViewer" size="small" text type="primary" @click="openAgDlg(row)">编辑</el-button>
+                  <el-button v-if="!isViewer" size="small" text type="danger" @click="delAg(row)">删除</el-button>
+                </template>
+              </el-table-column>
+              <template #empty><div style="padding:30px;color:#999">暂无考勤组</div></template>
+            </el-table>
+          </div>
+        </div>
+
+        <el-dialog v-model="agDlg.show" :title="agDlg.editing ? '编辑考勤组' : '新建考勤组'" width="440px">
+          <el-form :model="agDlg.form" label-width="90px">
+            <el-form-item label="组名" required><el-input v-model="agDlg.form.Name" placeholder="如：标准班 / 中班 / 夜班"></el-input></el-form-item>
+            <el-form-item label="上班时间" required>
+              <el-time-select v-model="agDlg.form.WorkStart" start="00:00" step="00:15" end="23:45" style="width:100%"></el-time-select>
+            </el-form-item>
+            <el-form-item label="下班时间" required>
+              <el-time-select v-model="agDlg.form.WorkEnd" start="00:00" step="00:15" end="23:45" style="width:100%"></el-time-select>
+              <div v-if="agDlg.form.WorkEnd && agDlg.form.WorkStart && agDlg.form.WorkEnd <= agDlg.form.WorkStart" style="font-size:12px;color:#d97706;margin-top:4px">
+                <b>跨零点夜班</b>：下班时间将记为次日 {{ agDlg.form.WorkEnd }}
+              </div>
+            </el-form-item>
+            <el-form-item label="工作日" required>
+              <el-checkbox-group v-model="agDlg.form.WorkDays">
+                <el-checkbox v-for="(lbl, i) in ['周一','周二','周三','周四','周五','周六','周日']" :key="lbl" :label="String(i + 1)">{{ lbl }}</el-checkbox>
+              </el-checkbox-group>
+            </el-form-item>
+            <el-form-item label="编入成员">
+              <div style="display:flex;align-items:center;gap:10px;width:100%">
+                <el-button @click="openOrgPickForDlg"><el-icon><user></user></el-icon>&nbsp;选择部门/人员</el-button>
+                <span style="color:#64748b;font-size:13px">已选 <b style="color:var(--primary)">{{ agDlg.pendingIds.length }}</b> 人</span>
+              </div>
+            </el-form-item>
+            <el-form-item label="备注"><el-input v-model="agDlg.form.Remark" type="textarea" :rows="2" placeholder="如：印染车间三班倒"></el-input></el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="agDlg.show=false">取消</el-button>
+            <el-button type="primary" :loading="agDlg.saving" @click="submitAg">保存</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="orgPick.show" :title="orgPick.mode === 'save' ? '选择部门/人员 · ' + (orgPick.group ? orgPick.group.Name : '') + '（' + (orgPick.group ? orgPick.group.WorkStart + '-' + orgPick.group.WorkEnd : '') + '）' : '选择部门/人员'" width="780px" top="6vh">
+          <div style="display:flex;height:440px">
+            <!-- 左：组织架构 -->
+            <div style="flex:1.15;border-right:1px solid #f0f2f5;padding-right:18px;display:flex;flex-direction:column;min-width:0">
+              <el-input v-model="orgPick.kw" placeholder="搜索姓名 / 部门 / 岗位" :prefix-icon="Search" clearable style="margin-bottom:12px"></el-input>
+              <div style="flex:1;overflow-y:auto">
+                <template v-if="!orgPick.kw.trim()">
+                  <div style="display:flex;align-items:center;gap:10px;padding:6px 4px 10px">
+                    <div style="width:40px;height:40px;border-radius:8px;background:#eef2f7;display:flex;align-items:center;justify-content:center;color:#64748b"><el-icon :size="22"><OfficeBuilding/></el-icon></div>
+                    <b style="font-size:15px">{{ orgTree[0].label }}</b>
+                  </div>
+                  <div style="padding:4px 4px;border-bottom:1px solid #f5f7fa">
+                    <el-checkbox :model-value="orgAllChecked" :indeterminate="orgAllIndeterminate" @change="toggleOrgAll">选择全组织（{{ orgTree[0].count }} 人）</el-checkbox>
+                  </div>
+                  <template v-for="d in orgTree[0].children" :key="d.id">
+                    <div style="display:flex;align-items:center;gap:4px;padding:6px 4px;border-bottom:1px solid #f8fafc">
+                      <el-icon style="cursor:pointer;color:#94a3b8;padding:2px" @click="orgPick.expanded[d.id] = !orgPick.expanded[d.id]">
+                        <arrow-down v-if="orgPick.expanded[d.id]"></arrow-down>
+                        <arrow-right v-else></arrow-right>
+                      </el-icon>
+                      <el-checkbox :model-value="orgDeptChecked(d)" :indeterminate="orgDeptIndeterminate(d)" @change="toggleOrgDept(d)" style="flex:1">
+                        <span style="font-weight:600">{{ d.label }}</span>
+                      </el-checkbox>
+                      <span style="color:#94a3b8;font-size:12px">{{ d.count }} 人</span>
+                    </div>
+                    <template v-if="orgPick.expanded[d.id]">
+                      <div v-for="p in d.children" :key="p.id" style="display:flex;align-items:center;padding:4px 4px 4px 30px">
+                        <el-checkbox :model-value="orgPick.sel.includes(p.emp.Id)" @change="toggleOrgEmp(p.emp.Id)" style="flex:1">
+                          {{ p.label }}<span style="color:#94a3b8;font-size:12px;margin-left:6px">{{ p.emp.Position || '' }}</span>
+                        </el-checkbox>
+                      </div>
+                    </template>
+                  </template>
+                </template>
+                <template v-else>
+                  <div v-for="p in orgPickSearch" :key="p.id" style="display:flex;align-items:center;padding:5px 4px">
+                    <el-checkbox :model-value="orgPick.sel.includes(p.emp.Id)" @change="toggleOrgEmp(p.emp.Id)" style="flex:1">
+                      {{ p.label }}<span style="color:#94a3b8;font-size:12px;margin-left:6px">{{ p.deptPath }} · {{ p.emp.Position || '' }}</span>
+                    </el-checkbox>
+                  </div>
+                  <div v-if="!orgPickSearch.length" style="padding:30px;text-align:center;color:#94a3b8">无匹配员工</div>
+                </template>
+              </div>
+            </div>
+            <!-- 右：已选择 -->
+            <div style="flex:0.85;padding-left:18px;display:flex;flex-direction:column;min-width:0">
+              <div style="color:#64748b;margin-bottom:10px">已选择（ {{ orgPick.sel.length }} ）</div>
+              <div style="flex:1;overflow-y:auto">
+                <div v-for="id in orgPick.sel" :key="id" style="display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-radius:6px;background:#f8fafc;margin-bottom:6px">
+                  <span style="font-size:13px"><b>{{ (empById(id) || {}).Name || '?' }}</b><span style="color:#94a3b8;font-size:12px;margin-left:6px">{{ (empById(id) || {}).Dept || '' }}</span></span>
+                  <el-icon style="cursor:pointer;color:#94a3b8" @click="toggleOrgEmp(id)"><close></close></el-icon>
+                </div>
+                <div v-if="!orgPick.sel.length" style="padding:30px;text-align:center;color:#cbd5e1">
+                  <el-icon :size="28"><user></user></el-icon>
+                </div>
+              </div>
+              <el-alert v-if="orgPick.mode === 'save'" type="info" :closable="false" style="margin-top:8px"
+                title="勾选 = 按本组班次考勤；取消 = 移出并跟随全局默认班次"></el-alert>
+            </div>
+          </div>
+          <template #footer>
+            <el-button @click="orgPick.show=false">取消</el-button>
+            <el-button type="primary" :loading="orgPick.saving" @click="confirmOrgPick">确定</el-button>
+          </template>
+        </el-dialog>
+
+        <div v-if="page==='hr' && hrView==='salary'">
+          <div class="page-title">
+            <div>
+              <h2><el-button size="small" text @click="hrView='main'" style="margin-right:6px"><el-icon><ArrowLeft/></el-icon></el-button>薪资管理</h2>
+              <div class="sub">按月生成工资单 · 基本工资取自员工档案 · 加班费按考勤下班打卡自动折算（1.5 倍时薪）</div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center">
+              <el-date-picker v-model="sal.month" type="month" format="YYYY-MM" value-format="YYYY-MM" size="small" style="width:130px" :clearable="false" @change="loadSalaries"></el-date-picker>
+              <el-button size="small" @click="loadSalaries"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" @click="exportSalCsv" :disabled="!sal.list.length"><el-icon><Download/></el-icon>&nbsp;导出 CSV</el-button>
+              <el-button size="small" type="primary" :loading="sal.generating" @click="generateSalaries"><el-icon><MagicStick/></el-icon>&nbsp;生成本月工资单</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">{{ sal.month }} 工资单</div><div class="kpi-value">{{ salSummary.count }} 人</div><div class="kpi-trend">已确认 {{ salSummary.confirmed }} · 已发放 {{ salSummary.paid }}</div></div>
+            <div class="kpi violet"><div class="kpi-label">应发合计</div><div class="kpi-value">¥ {{ salSummary.net.toLocaleString('zh-CN',{maximumFractionDigits:2}) }}</div></div>
+            <div class="kpi cyan"><div class="kpi-label">其中加班费</div><div class="kpi-value">¥ {{ salSummary.ot.toLocaleString('zh-CN',{maximumFractionDigits:2}) }}</div></div>
+            <div class="kpi green"><div class="kpi-label">发放进度</div><div class="kpi-value">{{ salSummary.count ? Math.round(salSummary.paid / salSummary.count * 100) : 0 }}%</div><div class="kpi-trend">{{ salSummary.paid }} 人已发放</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>{{ sal.month }} 工资单明细</h3></div>
+            <el-table :data="sal.list" size="small" stripe v-loading="sal.loading">
+              <el-table-column prop="EmpName" label="姓名" width="90">
+                <template #default="{row}"><b>{{ row.EmpName }}</b></template>
+              </el-table-column>
+              <el-table-column prop="Dept" label="部门" width="100">
+                <template #default="{row}">{{ row.Dept || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="基本工资" width="100" align="right">
+                <template #default="{row}">{{ Number(row.BasePay).toLocaleString() }}</template>
+              </el-table-column>
+              <el-table-column label="加班时数" width="90" align="right">
+                <template #default="{row}">{{ row.OtHours }} h</template>
+              </el-table-column>
+              <el-table-column label="加班费" width="95" align="right">
+                <template #default="{row}">{{ Number(row.OtPay).toLocaleString() }}</template>
+              </el-table-column>
+              <el-table-column label="奖金" width="90" align="right">
+                <template #default="{row}">{{ Number(row.Bonus).toLocaleString() }}</template>
+              </el-table-column>
+              <el-table-column label="扣款" width="90" align="right">
+                <template #default="{row}">{{ Number(row.Deduction).toLocaleString() }}</template>
+              </el-table-column>
+              <el-table-column label="社保" width="90" align="right">
+                <template #default="{row}">{{ Number(row.Insurance).toLocaleString() }}</template>
+              </el-table-column>
+              <el-table-column label="实发合计" width="115" align="right">
+                <template #default="{row}"><b style="color:var(--primary)">¥ {{ Number(row.NetPay).toLocaleString('zh-CN',{maximumFractionDigits:2}) }}</b></template>
+              </el-table-column>
+              <el-table-column label="状态" width="88">
+                <template #default="{row}"><el-tag size="small" :type="row.Status==='已发放'?'success':(row.Status==='已确认'?'primary':'info')" effect="plain">{{ row.Status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="操作" width="200" fixed="right">
+                <template #default="{row}">
+                  <el-button v-if="row.Status==='草稿' || row.Status==='已确认'" size="small" text type="primary" @click="openSalDlg(row)">编辑</el-button>
+                  <el-button v-if="row.Status==='草稿'" size="small" text type="success" @click="salStatus(row, '已确认')">确认</el-button>
+                  <el-button v-if="row.Status==='已确认'" size="small" text type="warning" @click="salStatus(row, '已发放')">发放</el-button>
+                  <el-button v-if="row.Status==='草稿' && user && (user.role==='厂长' || user.role==='管理员')" size="small" text type="danger" @click="delSalary(row)">删除</el-button>
+                </template>
+              </el-table-column>
+              <template #empty>
+                <div style="padding:30px;color:#999">
+                  {{ sal.month }} 暂无工资单<br>
+                  <span style="font-size:12px">需先在员工档案中维护基本工资</span>
+                </div>
+              </template>
+            </el-table>
+          </div>
+        </div>
+
+        <el-dialog v-model="salDlg.show" :title="'编辑工资单 · ' + (salDlg.form.EmpName || '') + ' · ' + sal.month" width="440px">
+          <el-alert v-if="salDlg.form.Status === '已确认'" type="info" :closable="false" style="margin-bottom:12px" title="该工资单已确认，修改后会重新计算加班费与实发金额"></el-alert>
+          <el-form :model="salDlg.form" label-width="90px">
+            <el-form-item label="基本工资"><el-input-number v-model="salDlg.form.BasePay" :min="0" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            <el-form-item label="加班时数">
+              <el-input-number v-model="salDlg.form.OtHours" :min="0" :precision="1" :step="0.5" :controls="false" style="width:100%"></el-input-number>
+            </el-form-item>
+            <el-form-item label="奖金"><el-input-number v-model="salDlg.form.Bonus" :min="0" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            <el-form-item label="扣款"><el-input-number v-model="salDlg.form.Deduction" :min="0" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            <el-form-item label="社保"><el-input-number v-model="salDlg.form.Insurance" :min="0" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            <el-form-item label="备注"><el-input v-model="salDlg.form.Remark" type="textarea" :rows="2"></el-input></el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="salDlg.show=false">取消</el-button>
+            <el-button type="primary" :loading="salDlg.saving" @click="submitSal">保存</el-button>
+          </template>
+        </el-dialog>
+
+        <div v-if="page==='hr' && hrView==='archive'">
+          <div class="page-title">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span class="ds-back" style="cursor:pointer;color:var(--primary);font-size:13px;display:inline-flex;align-items:center" @click="hrView='main'"><el-icon><arrow-left></arrow-left></el-icon>&nbsp;返回列表</span>
+              <h2 style="margin:0">员工档案 · {{ employees.length }} 人</h2>
+            </div>
+            <div style="display:flex;gap:10px">
+              <el-input v-model="empKw" placeholder="搜索姓名 / 部门 / 职位 / 电话" size="small" style="width:220px" clearable :prefix-icon="Search"></el-input>
+              <el-button size="small" @click="importEmp"><el-icon><upload></upload></el-icon>&nbsp;导入</el-button>
+              <el-button size="small" @click="exportEmp"><el-icon><download></download></el-icon>&nbsp;导出</el-button>
+            </div>
+          </div>
+          <input type="file" ref="empImportFile" accept=".csv" style="display:none" @change="onEmpImportFile">
+
+          <!-- 导出员工弹窗 -->
+          <el-dialog v-model="expDlg.show" title="导出员工" width="520px" append-to-body>
+            <div style="display:flex;align-items:center;gap:12px">
+              <span style="font-size:13px;color:var(--text);white-space:nowrap">导出范围</span>
+              <el-radio-group v-model="expDlg.scope" size="small">
+                <el-radio-button value="all">全部（{{ employees.length }}）</el-radio-button>
+                <el-radio-button value="在职">在职（{{ employees.filter(e => e.Status==='在职').length }}）</el-radio-button>
+                <el-radio-button value="离职">离职（{{ employees.filter(e => e.Status==='离职').length }}）</el-radio-button>
+              </el-radio-group>
+            </div>
+            <el-divider content-position="left" style="margin:14px 0 8px"><span style="font-size:12.5px;color:var(--text)">导出列（点击勾选）</span></el-divider>
+            <div style="margin-bottom:4px"><el-checkbox v-model="expAllCols" size="small"><b>全选</b></el-checkbox></div>
+            <el-checkbox-group v-model="expDlg.checked" style="display:grid;grid-template-columns:repeat(4,1fr);row-gap:2px">
+              <el-checkbox v-for="c in empCsvHeaders" :key="c" :value="c" size="small">{{ c }}</el-checkbox>
+            </el-checkbox-group>
+            <template #footer>
+              <el-button @click="expDlg.show=false">取消</el-button>
+              <el-button type="primary" @click="doExportEmp"><el-icon><download></download></el-icon>&nbsp;导出 CSV（{{ expRowsCount }} 人 · {{ expDlg.checked.length }} 列）</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 导入员工弹窗 -->
+          <el-dialog v-model="impDlg.show" title="导入员工" width="580px" append-to-body @open="impDlg.result = null">
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;font-size:12.5px;line-height:1.9;color:var(--text)">
+              <div style="font-weight:600;color:var(--text);margin-bottom:2px">填写注意事项</div>
+              <div>1. 仅支持 <b>CSV 文件</b>（UTF-8 编码），Excel 编辑后请「另存为 CSV UTF-8」</div>
+              <div>2. <b style="color:#dc2626">姓名、部门</b> 为必填列，其余列可选</div>
+              <div>3. 按 <b>姓名 + 部门</b> 判断重复：已存在的员工自动跳过，不会重复导入</div>
+              <div>4. 日期列（出生日期 / 入职日期）格式：<b>YYYY-MM-DD</b>，如 2026-01-31</div>
+              <div>5. 性别填 男 / 女；婚姻填 未婚 / 已婚；学历填 初中 / 高中 / 中专 / 大专 / 本科 / 硕士；状态填 在职 / 离职（默认在职）</div>
+              <div>6. 不支持宿舍分配，导入后请在员工编辑中单独分配宿舍</div>
+              <div>7. 模板中的示例行请<b style="color:#dc2626">删除后再导入</b></div>
+            </div>
+            <div v-if="impDlg.result" style="margin-top:10px">
+              <el-alert v-if="impDlg.result.error" type="error" :title="impDlg.result.error" :closable="false"></el-alert>
+              <template v-else>
+                <el-alert type="success" :closable="false">
+                  <template #title>导入完成：共 {{ impDlg.result.total }} 条 · 新增 {{ impDlg.result.inserted }} 条 · 跳过 {{ impDlg.result.skipped }} 条（已存在）<template v-if="impDlg.result.errors.length"> · 失败 {{ impDlg.result.errors.length }} 条</template></template>
+                </el-alert>
+                <div v-if="impDlg.result.errors.length" style="margin-top:6px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:8px 12px;font-size:12px;color:#9a3412;line-height:1.8">
+                  <div v-for="(e, i) in impDlg.result.errors" :key="i">{{ e }}</div>
+                </div>
+              </template>
+            </div>
+            <template #footer>
+              <el-button @click="downloadEmpTemplate"><el-icon><download></download></el-icon>&nbsp;下载导入模板</el-button>
+              <el-button type="primary" :loading="impDlg.busy" @click="$refs.empImportFile.click()"><el-icon><upload></upload></el-icon>&nbsp;选择文件并导入</el-button>
+            </template>
+          </el-dialog>
+          <div class="card" style="margin-top:12px">
+            <el-table :data="empFiltered" size="small" stripe style="width:100%">
+              <el-table-column prop="Name" label="姓名" width="90"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+              <el-table-column prop="Gender" label="性别" width="56"></el-table-column>
+              <el-table-column prop="Dept" label="部门" width="88">
+                <template #default="{row}"><el-tag size="small" effect="plain">{{ row.Dept }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Position" label="职位" min-width="100"></el-table-column>
+              <el-table-column prop="Phone" label="电话" min-width="124"><template #default="{row}">{{ row.Phone || '—' }}</template></el-table-column>
+              <el-table-column prop="HireDate" label="入职日期" width="96"><template #default="{row}">{{ row.HireDate || '—' }}</template></el-table-column>
+              <el-table-column label="工龄" width="72"><template #default="{row}">{{ workYears(row.HireDate) }}</template></el-table-column>
+              <el-table-column label="状态" width="64">
+                <template #default="{row}"><el-tag size="small" :type="row.Status==='在职'?'success':'info'" effect="plain">{{ row.Status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="操作" width="150" fixed="right">
+                <template #default="{row}">
+                  <el-button link type="primary" size="small" @click="openEmp(row)">编辑</el-button>
+                  <el-button v-if="row.Status==='在职'" link type="warning" size="small" @click="empLeave(row)">离职</el-button>
+                  <el-button v-else link type="success" size="small" @click="empLeave(row)">复职</el-button>
+                  <el-button link type="danger" size="small" @click="empDel(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- ===== 考勤管理（页面模式） ===== -->
+        <div v-if="page==='hr' && hrView==='attend'">
+          <div class="page-title">
+            <div style="display:flex;align-items:center;gap:12px">
+              <h2>考勤管理</h2>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center">
+              <el-date-picker v-model="att.month" type="month" format="YYYY年MM月" value-format="YYYY-MM" size="small" style="width:130px" :clearable="false" @change="loadAttendance"></el-date-picker>
+              <el-select v-model="att.dept" placeholder="全部部门" size="small" clearable style="width:130px">
+                <el-option v-for="d in attDepts" :key="d" :label="d" :value="d"></el-option>
+              </el-select>
+              <el-button size="small" type="primary" plain @click="openLeave"><el-icon><alarmclock></alarmclock></el-icon>&nbsp;请假登记</el-button>
+              <el-button v-if="!isViewer" size="small" @click="ruleDlg.show = true; ruleDlg.workStart = att.workStart; ruleDlg.workEnd = att.workEnd"><el-icon><setting/></el-icon>&nbsp;考勤规则</el-button>
+              <el-button v-if="!isViewer" size="small" type="primary" plain @click="openAttGroups()"><el-icon><clock></clock></el-icon>&nbsp;考勤组</el-button>
+            </div>
+          </div>
+
+          <!-- 今日考勤数据 -->
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>今日考勤数据</h3>
+              <span style="font-size:12px;color:#94a3b8">数据统计时间：{{ attToday.date }} · 上班 {{ att.workStart }} / 下班 {{ att.workEnd }}</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;padding:8px 0 4px">
+              <div style="text-align:left;padding:4px 10px;border-right:1px solid #f1f5f9">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">打卡人数</div>
+                <div style="font-size:30px;font-weight:700;color:var(--text);line-height:1">{{ attToday.clocked }}</div>
+              </div>
+              <div style="text-align:left;padding:4px 10px;border-right:1px solid #f1f5f9">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">应到人数</div>
+                <div style="font-size:30px;font-weight:700;color:var(--text);line-height:1">{{ attToday.due }}</div>
+              </div>
+              <div style="text-align:left;padding:4px 10px;border-right:1px solid #f1f5f9">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">迟到人数</div>
+                <div style="font-size:30px;font-weight:700;line-height:1" :style="{ color: attToday.late > 0 ? '#ea580c' : '#1f2937' }">{{ attToday.late }}</div>
+              </div>
+              <div style="text-align:left;padding:4px 10px;border-right:1px solid #f1f5f9">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">早退人数</div>
+                <div style="font-size:30px;font-weight:700;line-height:1" :style="{ color: attToday.early > 0 ? '#ea580c' : '#1f2937' }">{{ attToday.early }}</div>
+              </div>
+              <div style="text-align:left;padding:4px 10px;border-right:1px solid #f1f5f9">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">请假人数</div>
+                <div style="font-size:30px;font-weight:700;line-height:1" :style="{ color: attToday.leave > 0 ? 'var(--primary)' : '#1f2937' }">{{ attToday.leave }}</div>
+              </div>
+              <div style="text-align:left;padding:4px 10px">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">未打卡人数</div>
+                <div style="font-size:30px;font-weight:700;line-height:1" :style="{ color: attToday.none > 0 ? '#dc2626' : '#16a34a' }">{{ attToday.none }}</div>
+              </div>
+            </div>
+            <div style="font-size:12px;color:#cbd5e1;padding:6px 10px 2px">在职 {{ attToday.total }} 人 · 请假 / 休息不计入应到</div>
+          </div>
+
+          <!-- 今日打卡 -->
+          <!-- 月度考勤表 -->
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>月度考勤表</h3></div>
+            <div style="overflow-x:auto">
+              <table class="att-table">
+                <thead>
+                  <tr>
+                    <th style="min-width:70px">姓名</th>
+                    <th style="min-width:80px">部门</th>
+                    <th style="min-width:70px">班次</th>
+                    <th v-for="i in attDays" :key="i" style="min-width:28px" :class="{ 'att-weekend': new Date(att.month + '-' + String(i).padStart(2,'0')).getDay() % 6 === 0 }">{{ i }}</th>
+                    <th style="min-width:50px">出勤</th>
+                    <th style="min-width:44px">迟到</th>
+                    <th style="min-width:44px">请假</th>
+                    <th style="min-width:44px">缺勤</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="e in attEmpsFiltered" :key="e.Id" :class="{ 'att-dim': e.Status !== '在职' }">
+                    <td style="font-weight:600">{{ e.Name }}</td>
+                    <td style="color:#64748b;font-size:12px">{{ e.Dept }}</td>
+                    <td style="font-size:12px">
+                      <el-tag v-if="attGroupOf(e.GroupId)" size="small" effect="plain" :type="attGroupOf(e.GroupId).Name === '标准班次' ? 'info' : 'primary'">{{ attGroupOf(e.GroupId).Name }}<template v-if="attGroupOf(e.GroupId).WorkStart !== att.workStart || attGroupOf(e.GroupId).WorkEnd !== att.workEnd"> · {{ attGroupOf(e.GroupId).WorkStart }}-{{ attGroupOf(e.GroupId).WorkEnd }}<template v-if="attGroupOf(e.GroupId).WorkEnd <= attGroupOf(e.GroupId).WorkStart">（次日）</template></template></el-tag>
+                      <span v-else style="color:#cbd5e1">默认</span>
+                    </td>
+                    <td v-for="i in attDays" :key="i"
+                        class="att-cell"
+                        :class="{ 'att-today': att.month + '-' + String(i).padStart(2,'0') === localDate() }"
+                        :style="{ color: attMarkColor((attRec(e.Id, att.month + '-' + String(i).padStart(2,'0')) || {}).Status), fontWeight: attMark(e.Id, att.month + '-' + String(i).padStart(2,'0')) === '正常' ? 700 : 500 }"
+                        @click="attCellClick(e, att.month + '-' + String(i).padStart(2,'0'))"
+                        :title="e.Name + ' ' + i + '日'">{{ attMark(e.Id, att.month + '-' + String(i).padStart(2,'0')) || '·' }}</td>
+                    <td style="text-align:center;color:#16a34a;font-weight:700">{{ attStat(e.Id).ok }}</td>
+                    <td style="text-align:center;color:#ea580c">{{ attStat(e.Id).late || '' }}</td>
+                    <td style="text-align:center;color:var(--primary)">{{ attStat(e.Id).leave || '' }}</td>
+                    <td style="text-align:center;color:#dc2626">{{ attStat(e.Id).miss || '' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 请假记录 -->
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>请假记录</h3></div>
+            <el-table :data="leaves" size="small" stripe>
+              <el-table-column prop="Name" label="姓名" width="90"></el-table-column>
+              <el-table-column prop="Dept" label="部门" width="110"></el-table-column>
+              <el-table-column prop="Type" label="类型" width="80">
+                <template #default="{row}"><el-tag size="small" effect="plain">{{ row.Type }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="StartDate" label="开始" width="100"></el-table-column>
+              <el-table-column prop="EndDate" label="结束" width="100"></el-table-column>
+              <el-table-column prop="Days" label="天数" width="60"></el-table-column>
+              <el-table-column prop="Reason" label="事由" min-width="160"></el-table-column>
+              <el-table-column prop="CreatedAt" label="登记日期" width="100"></el-table-column>
+              <el-table-column label="操作" width="90">
+                <template #default="{row}">
+                  <el-button v-if="!isViewer" link type="danger" size="small" @click="delLeave(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <!-- 考勤补录弹窗 -->
+          <el-dialog v-model="attDlg.show" title="考勤补录" width="420px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item label="员工"><span style="font-weight:600">{{ attDlg.form.Name }}</span>　<span style="color:#94a3b8;font-size:12px">{{ attDlg.form.Date }}</span></el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="attDlg.form.Status" style="width:140px">
+                  <el-option v-for="s in ['正常','迟到','早退','缺勤','请假','休息']" :key="s" :label="s" :value="s"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="上班时间"><el-time-select v-model="attDlg.form.ClockIn" start="06:00" step="00:15" end="12:00" placeholder="选填" style="width:140px"></el-time-select></el-form-item>
+              <el-form-item label="下班时间"><el-time-select v-model="attDlg.form.ClockOut" start="12:00" step="00:15" end="23:00" placeholder="选填" style="width:140px"></el-time-select></el-form-item>
+              <el-form-item label="备注"><el-input v-model="attDlg.form.Note" placeholder="选填"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="attDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="attDlg.saving" @click="submitAtt">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 考勤规则弹窗 -->
+          <el-dialog v-model="ruleDlg.show" title="考勤规则" width="400px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item label="上班时间"><el-time-select v-model="ruleDlg.workStart" start="05:00" step="00:15" end="12:00" style="width:160px"></el-time-select></el-form-item>
+              <el-form-item label="下班时间"><el-time-select v-model="ruleDlg.workEnd" start="12:00" step="00:15" end="23:00" style="width:160px"></el-time-select></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="ruleDlg.show = false">取消</el-button>
+              <el-button type="primary" :loading="ruleDlg.saving" @click="saveAttRule">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 请假登记弹窗 -->
+          <el-dialog v-model="leaveDlg.show" title="请假登记" width="440px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item label="员工">
+                <el-select v-model="leaveDlg.form.EmployeeId" filterable placeholder="选择员工" style="width:100%">
+                  <el-option v-for="e in att.emps.filter(x => x.Status === '在职')" :key="e.Id" :label="e.Name + ' · ' + (e.Dept || '')" :value="e.Id"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="类型">
+                <el-select v-model="leaveDlg.form.Type" style="width:140px">
+                  <el-option v-for="t in ['事假','病假','年假','调休','婚丧假','产假']" :key="t" :label="t" :value="t"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="起止日期">
+                <el-date-picker v-model="leaveDlg.form.Range" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始" end-placeholder="结束" style="width:100%"></el-date-picker>
+              </el-form-item>
+              <el-form-item label="事由"><el-input v-model="leaveDlg.form.Reason" type="textarea" :rows="2" placeholder="选填"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="leaveDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="leaveDlg.saving" @click="submitLeave">登记</el-button>
+            </template>
+          </el-dialog>
+        </div>
+
+        <!-- ===== 角色管理（人事） ===== -->
+        <div v-if="page==='hr' && hrView==='roles'">
+          <div class="page-title">
+            <div><h2>角色管理</h2><div class="sub">人事岗位角色 · 员工可在此或员工档案中分配角色（如「司机」，白胚入库送货司机下拉自动引用）</div></div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" @click="loadHrRoles()"><el-icon><refresh></refresh></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="primary" :disabled="isViewer" @click="openRoleDlg(null)"><el-icon><plus></plus></el-icon>&nbsp;新增角色</el-button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <el-table :data="hrRoles" stripe>
+              <el-table-column prop="Name" label="角色" width="140">
+                <template #default="{row}"><b><el-icon style="vertical-align:-2px;color:var(--primary)"><medal></medal></el-icon>&nbsp;{{ row.Name }}</b></template>
+              </el-table-column>
+              <el-table-column label="成员" min-width="300">
+                <template #default="{row}">
+                  <template v-if="row.members && row.members.length">
+                    <el-tag v-for="m in row.members" :key="m.Id" size="small" :type="m.Status === '在职' ? '' : 'info'" style="margin:0 6px 6px 0" closable :disable-transitions="false" @close="removeRoleMember(row, m)">{{ m.Name }}<span style="opacity:.65;font-size:11px">&nbsp;{{ m.Dept }}</span></el-tag>
+                  </template>
+                  <span v-else style="color:#94a3b8">暂无成员</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="人数" width="80" align="center">
+                <template #default="{row}"><b>{{ row.activeCount }}</b><span style="color:#94a3b8;font-size:12px"> / {{ row.count }}</span></template>
+              </el-table-column>
+              <el-table-column prop="Remark" label="备注" min-width="160"><template #default="{row}">{{ row.Remark || '—' }}</template></el-table-column>
+              <el-table-column prop="CreatedAt" label="创建日期" width="110"></el-table-column>
+              <el-table-column label="操作" width="200" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" text type="primary" :disabled="isViewer" @click="openRoleMembers(row)"><el-icon><plus></el-icon>&nbsp;添加成员</el-button>
+                  <el-button size="small" text type="primary" :disabled="isViewer" @click="openRoleDlg(row)">编辑</el-button>
+                  <el-button size="small" text type="danger" :disabled="isViewer" @click="delRole(row)">删除</el-button>
+                </template>
+              </el-table-column>
+              <template #empty><div style="padding:30px;color:#999">暂无角色</div></template>
+            </el-table>
+          </div>
+
+          <!-- 新增/编辑角色 -->
+          <el-dialog v-model="roleDlg.show" :title="roleDlg.form.Id ? '编辑角色 · ' + roleDlg.form.Name : '新增角色'" width="420px" append-to-body>
+            <el-form label-width="70px">
+              <el-form-item label="角色名" required><el-input v-model="roleDlg.form.Name" placeholder="如：司机" maxlength="30"></el-input></el-form-item>
+              <el-form-item label="备注"><el-input v-model="roleDlg.form.Remark" placeholder="选填" maxlength="100"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="roleDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="roleDlg.saving" @click="submitRole">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 添加成员 -->
+          <el-dialog v-model="roleMemDlg.show" :title="'添加成员 · ' + (roleMemDlg.role ? roleMemDlg.role.Name : '')" width="480px" append-to-body>
+            <el-alert type="info" :closable="false" style="margin-bottom:12px" title="勾选员工加入该角色；已属于其他角色的员工会被移动到本角色"></el-alert>
+            <el-input v-model="roleMemDlg.kw" placeholder="搜索姓名 / 部门" clearable style="margin-bottom:10px"></el-input>
+            <div style="max-height:360px;overflow:auto;border:1px solid #e5e7eb;border-radius:6px;padding:6px">
+              <el-checkbox-group v-model="roleMemDlg.sel">
+                <div v-for="m in roleMemCandidates" :key="m.Id" style="padding:5px 4px">
+                  <el-checkbox :value="m.Id" style="width:100%">
+                    <span style="font-weight:600">{{ m.Name }}</span>
+                    <span style="color:#94a3b8;font-size:12px">&nbsp;{{ m.Dept }} · {{ m.Position || '—' }}</span>
+                    <span v-if="m.RoleName" style="color:#ea580c;font-size:12px">&nbsp;（当前：{{ m.RoleName }}）</span>
+                  </el-checkbox>
+                </div>
+              </el-checkbox-group>
+              <div v-if="!roleMemCandidates.length" style="padding:20px;color:#999;text-align:center">没有匹配的在职员工</div>
+            </div>
+            <template #footer>
+              <el-button @click="roleMemDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="roleMemDlg.saving" @click="submitRoleMembers">确认添加</el-button>
+            </template>
+          </el-dialog>
+        </div>
+
+        <!-- ===== 员工新增/编辑（页面模式） ===== -->
+        <div v-if="page==='hr' && hrView==='edit'">
+          <div class="page-title">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span class="ds-back" style="cursor:pointer;color:var(--primary);font-size:13px;display:inline-flex;align-items:center" @click="goHrBack"><el-icon><arrow-left></arrow-left></el-icon>&nbsp;返回列表</span>
+              <h2 style="margin:0">{{ empDlg.form.Id ? '编辑员工档案 · ' + empDlg.form.Name : '新增员工' }}</h2>
+            </div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" @click="goHrBack">取消</el-button>
+              <el-button size="small" type="primary" :loading="empDlg.saving" @click="submitEmp">保存</el-button>
+            </div>
+          </div>
+          <div class="card" style="max-width:900px;margin-top:12px">
+            <el-form label-width="90px" label-position="right">
+              <el-divider content-position="left">基本信息</el-divider>
+              <div class="emp-grid2">
+                <el-form-item label="姓名" required><el-input v-model="empDlg.form.Name" placeholder="员工姓名"></el-input></el-form-item>
+                <el-form-item label="性别">
+                  <el-radio-group v-model="empDlg.form.Gender">
+                    <el-radio value="男">男</el-radio>
+                    <el-radio value="女">女</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="部门" required>
+                  <el-select v-model="empDlg.form.Dept" placeholder="选择部门" filterable allow-create default-first-option style="width:100%">
+                    <el-option v-for="d in deptList" :key="d" :label="d" :value="d"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="职位"><el-input v-model="empDlg.form.Position" placeholder="如：挡车工"></el-input></el-form-item>
+                <el-form-item label="人事角色">
+                  <el-select v-model="empDlg.form.RoleId" placeholder="选择角色（如：司机）" clearable filterable style="width:100%">
+                    <el-option v-for="r in hrRoles" :key="r.Id" :label="r.Name" :value="r.Id">
+                      <span>{{ r.Name }}</span>
+                      <span style="float:right;color:#94a3b8;font-size:12px">{{ r.activeCount }} 人</span>
+                    </el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="身份证号">
+                  <el-input v-model="empDlg.form.IdCard" placeholder="18 位身份证（输完自动带出生日/性别）" maxlength="18" @blur="idCardParse"></el-input>
+                </el-form-item>
+                <el-form-item label="出生日期"><el-date-picker v-model="empDlg.form.Birthday" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+                <el-form-item label="籍贯"><el-input v-model="empDlg.form.NativePlace" placeholder="如 浙江绍兴"></el-input></el-form-item>
+                <el-form-item label="婚姻">
+                  <el-radio-group v-model="empDlg.form.MaritalStatus">
+                    <el-radio value="未婚">未婚</el-radio>
+                    <el-radio value="已婚">已婚</el-radio>
+                  </el-radio-group>
+                </el-form-item>
+                <el-form-item label="学历">
+                  <el-select v-model="empDlg.form.Education" placeholder="选择学历" filterable allow-create style="width:100%">
+                    <el-option v-for="e in ['初中','高中','中专','大专','本科','硕士']" :key="e" :label="e" :value="e"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="入职日期">
+                  <el-date-picker v-model="empDlg.form.HireDate" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="设备工号">
+                  <el-input v-model="empDlg.form.EmployeeNo" placeholder="考勤机上的编号（用于硬件采集）"></el-input>
+                </el-form-item>
+              </div>
+              <el-divider content-position="left">联系方式</el-divider>
+              <div class="emp-grid2">
+                <el-form-item label="手机号"><el-input v-model="empDlg.form.Phone" placeholder="手机号"></el-input></el-form-item>
+                <el-form-item label="紧急联系人"><el-input v-model="empDlg.form.EmergencyContact" placeholder="如 父/母/配偶"></el-input></el-form-item>
+                <el-form-item label="紧急电话"><el-input v-model="empDlg.form.EmergencyPhone" placeholder="紧急联系电话"></el-input></el-form-item>
+                <el-form-item label="宿舍房间">
+                  <el-select v-model="empDlg.form.DormRoom" placeholder="未分配（选空床位）" filterable clearable style="width:100%">
+                    <el-option v-for="d in dorms" :key="d.Id" :value="d.RoomNo" :disabled="Number(d.Occupied || 0) >= Number(d.Capacity || 0)">
+                      <span style="font-weight:600">{{ d.RoomNo }}</span>
+                      <span style="float:right;font-size:12px;color:#94a3b8">{{ d.Building }} · 剩 {{ d.Capacity - d.Occupied }}/{{ d.Capacity }} 床</span>
+                    </el-option>
+                  </el-select>
+                </el-form-item>
+              </div>
+              <el-divider content-position="left">银行 / 薪资 / 备注</el-divider>
+              <div class="emp-grid2">
+                <el-form-item label="工资卡号"><el-input v-model="empDlg.form.BankAccount" placeholder="发工资用"></el-input></el-form-item>
+                <el-form-item label="基本工资">
+                  <el-input-number v-model="empDlg.form.BasePay" :min="0" :step="100" :controls="false" style="width:100%" placeholder="月薪（薪资管理用）"></el-input-number>
+                </el-form-item>
+                <el-form-item label="备注"><el-input v-model="empDlg.form.Remark" placeholder="选填"></el-input></el-form-item>
+              </div>
+              <div v-if="empDlg.form.Id && empDlg.form.HireDate" style="font-size:12px;color:#94a3b8;margin-top:4px">
+                当前工龄：<b style="color:var(--primary)">{{ workYears(empDlg.form.HireDate) }}</b>
+              </div>
+            </el-form>
+          </div>
+
+          <!-- ERP 登录账号 -->
+          <div class="card" style="max-width:900px;margin-top:12px">
+            <div class="card-title">
+              <h3>ERP 登录账号</h3>
+              <el-tag v-if="empAcct" size="small" :type="empAcct.Status==='启用'?'success':'info'">{{ empAcct.Username }} · {{ empAcct.Status }}</el-tag>
+              <el-tag v-else size="small" type="warning" effect="plain">未开通</el-tag>
+            </div>
+            <template v-if="!empAcct">
+              <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;padding:4px 0">
+                <div>
+                  <div style="font-size:12px;color:#64748b;margin-bottom:4px">登录用户名（默认姓名拼音缩写）</div>
+                  <el-input v-model="acctForm.Username" placeholder="2-20 位字母/数字/下划线" style="width:210px"></el-input>
+                </div>
+                <div>
+                  <div style="font-size:12px;color:#64748b;margin-bottom:4px">初始密码（默认身份证后 6 位）</div>
+                  <el-input v-model="acctForm.Password" show-password placeholder="至少 6 位" style="width:180px"></el-input>
+                </div>
+                <div>
+                  <div style="font-size:12px;color:#64748b;margin-bottom:4px">角色</div>
+                  <el-select v-model="acctForm.Role" style="width:130px">
+                    <el-option v-for="r in ['厂长','管理员','老板','车间主任','业务员','操作员']" :key="r" :label="r" :value="r"></el-option>
+                  </el-select>
+                </div>
+                <el-button type="primary" :loading="acctSaving" @click="openAcct"><el-icon><userfilled></userfilled></el-icon>&nbsp;开通账号</el-button>
+              </div>
+            </template>
+            <div v-else style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:4px 0">
+              <span style="font-size:13px">用户名 <b style="color:var(--primary)">{{ empAcct.Username }}</b></span>
+              <el-tag size="small" effect="plain">{{ empAcct.Role }}</el-tag>
+              <span style="font-size:12px;color:#94a3b8">开通于 {{ empAcct.CreatedAt }}</span>
+              <el-button size="small" @click="resetAcct(empAcct)">重置密码</el-button>
+              <el-button v-if="empAcct.Status==='启用'" size="small" type="warning" plain @click="toggleAcct(empAcct)">停用登录</el-button>
+              <el-button v-else size="small" type="success" plain @click="toggleAcct(empAcct)">恢复登录</el-button>
+            </div>
+          </div>
+        </div>
+
+          <!-- 部门管理对话框 -->
+          <el-dialog v-model="deptMngShow" title="部门管理" width="620px" append-to-body>
+            <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
+              <el-button size="small" type="primary" @click="openDept(false)"><el-icon><plus></plus></el-icon>&nbsp;新增部门</el-button>
+            </div>
+            <el-table :data="departments" size="small" stripe max-height="380">
+              <el-table-column prop="Name" label="部门名称" width="110">
+                <template #default="{row}"><b>{{ row.Name }}</b></template>
+              </el-table-column>
+              <el-table-column prop="Leader" label="负责人" width="100">
+                <template #default="{row}">{{ row.Leader || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="StaffCount" label="在职人数" width="90" align="center">
+                <template #default="{row}"><el-tag size="small" effect="plain">{{ row.StaffCount }} 人</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Remark" label="职责说明" min-width="170">
+                <template #default="{row}">{{ row.Remark || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="120" fixed="right">
+                <template #default="{row}">
+                  <el-button link type="primary" size="small" @click="openDept(row)">编辑</el-button>
+                  <el-button link type="danger" size="small" @click="removeDept(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-dialog>
+
+          <!-- 部门新增/编辑对话框 -->
+          <el-dialog v-model="deptDlg.show" :title="deptDlg.form.Id ? '编辑部门' : '新增部门'" width="380px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item label="部门名称" required><el-input v-model="deptDlg.form.Name" placeholder="如：仓储部" @keyup.enter="submitDept"></el-input></el-form-item>
+              <el-form-item label="负责人">
+                <el-select v-model="deptDlg.form.Leader" placeholder="选择在职员工" filterable clearable style="width:100%">
+                  <el-option v-for="e in employees.filter(x => x.Status === '在职')" :key="e.Id" :label="e.Name + (e.Position ? '（' + e.Position + '）' : '')" :value="e.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="职责说明"><el-input v-model="deptDlg.form.Remark" type="textarea" :rows="2" placeholder="选填"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="deptDlg.show = false">取消</el-button>
+              <el-button type="primary" :loading="deptDlg.saving" @click="submitDept">保存</el-button>
+            </template>
+          </el-dialog>

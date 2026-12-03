@@ -1,0 +1,272 @@
+        <!-- ===== 登记订单 ===== -->
+        <div v-if="page==='prodOrders'">
+          <div class="page-title">
+            <div><h2>登记订单</h2><div class="sub">先选客户和在库白胚；白胚布种即订单品名，登记后同步锁定白坯</div></div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <el-button size="small" :type="prodProcessPickDlg.show ? 'primary' : ''" @click="toggleProdProcessWorkbench">
+                <el-icon><SetUp/></el-icon>&nbsp;工艺预设值
+              </el-button>
+              <el-button type="primary" size="small" @click="openProdOrder()"><el-icon><Plus/></el-icon>&nbsp;新增订单</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">全部订单</div><div class="kpi-value">{{ prodOrderStats.total }} 单</div><div class="kpi-trend">累计数量 {{ prodOrderStats.quantity.toFixed(0) }}</div></div>
+            <div class="kpi orange"><div class="kpi-label">待补白胚</div><div class="kpi-value">{{ prodOrderStats.registered }} 单</div><div class="kpi-trend">旧订单尚未绑定白胚</div></div>
+            <div class="kpi violet"><div class="kpi-label">已锁白胚</div><div class="kpi-value">{{ prodOrderStats.scheduled }} 单</div><div class="kpi-trend">登记时已同步锁定库存</div></div>
+            <div class="kpi green"><div class="kpi-label">流转卡已打印</div><div class="kpi-value">{{ prodOrderStats.printed }} 单</div><div class="kpi-trend">可交付后续生产</div></div>
+          </div>
+          <div id="prodOrderRegisterCard" class="card prod-inline-register" style="margin-top:12px">
+            <div class="card-title">
+              <div>
+                <h3>{{ prodOrderDlg.form.Id ? '修改登记订单 · ' + prodOrderDlg.form.OrderNo : '选择白胚登记订单' }}</h3>
+              </div>
+              <el-tag :type="prodOrderDlg.form.Id ? 'warning' : 'primary'" effect="plain">{{ prodOrderDlg.form.Id ? '修改中' : '新增模式' }}</el-tag>
+            </div>
+            <div class="prod-grey-picker">
+            <div class="prod-grid-toolbar">
+              <div class="prod-grid-customer">
+                <span class="prod-grid-label"><el-icon><OfficeBuilding/></el-icon>客户</span>
+                <el-select v-model="prodOrderDlg.form.Customer" filterable :filter-method="filterCust"
+                  placeholder="先选择客户（支持简拼搜索）" style="width:280px" @change="onProdOrderCustomerChange">
+                  <el-option v-for="c in custOptions" :key="c.Id" :label="c.Name" :value="c.Name">
+                    <span>{{ c.Name }}</span><span style="float:right;color:#94a3b8;font-size:12px">{{ c.Type }}</span>
+                  </el-option>
+                </el-select>
+                <el-button :disabled="!prodOrderDlg.form.Customer" @click="openCustomerOrderHistory"><el-icon><Document/></el-icon>&nbsp;历史订单</el-button>
+              </div>
+              <div class="prod-grid-meta">
+                <el-tag v-if="prodOrderDlg.form.Id" effect="plain">缸号 {{ prodOrderDlg.form.OrderNo }}</el-tag>
+              </div>
+            </div>
+            <template v-if="prodOrderDlg.form.Customer">
+            <div class="prod-grey-picker-head">
+              <div class="prod-grey-picker-title"><el-icon><Box/></el-icon><span>在库白胚</span></div>
+              <div class="prod-grey-picker-summary">
+                <span>可选 <b>{{ prodOrderDlg.greyStock.length }}</b> 批</span>
+                <span>已选 <b>{{ prodOrderGreySelected.length }}</b> 批</span>
+              </div>
+            </div>
+            <div class="prod-grey-picker-table-wrap">
+            <el-table ref="prodOrderGreyTable" :data="prodOrderDlg.greyStock"
+              size="small" stripe border class="prod-entry-table prod-grey-picker-table" max-height="260" row-key="Id"
+              v-loading="prodOrderDlg.greyLoading" :selectable="prodCanSelectOrderGrey"
+              @selection-change="onProdOrderGreySelection">
+              <el-table-column type="selection" width="46"></el-table-column>
+              <el-table-column prop="BatchNo" label="白胚批次" width="130">
+                <template #default="{row}"><span class="code">{{ row.BatchNo }}</span></template>
+              </el-table-column>
+              <el-table-column prop="FabricName" label="布种 / 订单品名" min-width="150"></el-table-column>
+              <el-table-column prop="Pieces" label="入库匹数" width="92" align="right"></el-table-column>
+              <el-table-column prop="Meters" label="入库米数" width="92" align="right"></el-table-column>
+              <el-table-column prop="WeightKg" label="入库重量kg" width="110" align="right"></el-table-column>
+              <el-table-column prop="Warehouse" label="仓库" width="105"><template #default="{row}">{{ row.Warehouse || '—' }}</template></el-table-column>
+              <el-table-column prop="Location" label="库位" width="80"><template #default="{row}">{{ row.Location || '—' }}</template></el-table-column>
+              <template #empty>
+                <div class="prod-grey-empty">
+                  <span class="prod-grey-empty-icon"><el-icon><Box/></el-icon></span>
+                  <span>该客户暂无可选白胚</span>
+                </div>
+              </template>
+            </el-table>
+            </div>
+            </template>
+            </div>
+            <div class="prod-detail-head">
+              <strong>订单信息</strong>
+              <span v-if="prodOrderDlg.form.Id">本单绑定 {{ prodOrderGreySelected.length }} 批白胚</span>
+              <span v-else-if="prodOrderGreySelected.length">已选 {{ prodOrderGreySelected.length }} 批白胚 · 将生成 {{ prodOrderGreySelected.length }} 张订单</span>
+              <span v-else>请选择白胚</span>
+            </div>
+            <div class="prod-grid-wrap">
+              <el-table :data="prodOrderDlg.rows" border size="small" class="prod-entry-table" max-height="48vh">
+                <el-table-column type="index" label="#" width="42" align="center" fixed="left"></el-table-column>
+                <el-table-column label="白胚批次" width="130" fixed="left">
+                  <template #default="{row}"><span class="code">{{ row.BatchNo || '待选择' }}</span></template>
+                </el-table-column>
+                <el-table-column label="订单品名（白胚布种）" width="170" fixed="left">
+                  <template #default="{row}">
+                    <el-tag :type="row.ProductName ? 'primary' : 'info'" effect="plain">
+                      {{ row.ProductName || '选中白胚后自动带入' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="本厂色号" width="120">
+                  <template #default="{row}"><el-input v-model="row.OurColorNo" size="small"></el-input></template>
+                </el-table-column>
+                <el-table-column label="客户色号" width="120">
+                  <template #default="{row}"><el-input v-model="row.CustomerColorNo" size="small"></el-input></template>
+                </el-table-column>
+                <el-table-column :label="prodOrderGreySelected.length > 1 && !prodOrderDlg.form.Id ? '出库匹数（按白胚）' : '出库匹数'" width="130">
+                  <template #default="{row}"><el-input-number v-model="row.Pieces" :min="0" :controls="false" size="small" style="width:100%"></el-input-number></template>
+                </el-table-column>
+                <el-table-column label="工艺流程" min-width="210">
+                  <template #default="{row}">
+                    <el-tooltip :content="(row.Processes || []).join(' - ') || '双击选择工艺流程'" placement="top">
+                      <div class="prod-process-cell" @dblclick.stop="openProdProcessPicker(row)">
+                        <div class="prod-process-tags">
+                          <el-tag v-for="p in (row.Processes || []).slice(0, 2)" :key="p" size="small" effect="plain">{{ p }}</el-tag>
+                          <el-tag v-if="(row.Processes || []).length > 2" size="small" type="info" effect="plain">+{{ row.Processes.length - 2 }}</el-tag>
+                          <span v-if="!(row.Processes || []).length" class="prod-process-empty">双击选择工艺</span>
+                        </div>
+                        <el-button size="small" type="primary" link @click.stop="openProdProcessPicker(row)">选择</el-button>
+                      </div>
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
+                <el-table-column label="工艺要求" min-width="200">
+                  <template #default="{row}"><el-input v-model="row.ProcessRequirements" size="small" placeholder="温度 / 车速 / 对色等"></el-input></template>
+                </el-table-column>
+                <el-table-column label="成品门幅" width="110">
+                  <template #default="{row}"><el-input v-model="row.FinishedWidth" size="small" placeholder="如：180cm"></el-input></template>
+                </el-table-column>
+                <el-table-column label="成品克重" width="110">
+                  <template #default="{row}"><el-input v-model="row.FinishedGramWeight" size="small" placeholder="如：220g/m²"></el-input></template>
+                </el-table-column>
+                <el-table-column label="白坯克重" width="110">
+                  <template #default="{row}"><el-input v-model="row.GreyGramWeight" size="small" placeholder="如：250g/m²"></el-input></template>
+                </el-table-column>
+              </el-table>
+            </div>
+            <div v-if="prodOrderDlg.rows[0]" class="prod-extra-fields">
+              <div class="prod-extra-fields-title"><strong>补充工艺信息</strong><span>随订单保存并带入生产流转卡</span></div>
+              <div class="prod-extra-fields-grid">
+                <label>
+                  <span>纸管</span>
+                  <el-select v-model="prodOrderDlg.rows[0].PaperTube" size="small" filterable allow-create
+                    default-first-option clearable placeholder="选择历史预设或输入新规格" style="width:100%">
+                    <el-option v-for="preset in paperTubePresets" :key="preset.value" :label="preset.value" :value="preset.value">
+                      {{ preset.value }}
+                    </el-option>
+                  </el-select>
+                </label>
+                <label>
+                  <span>缩水方式</span>
+                  <el-input v-model="prodOrderDlg.rows[0].ShrinkMethod" size="small" placeholder="如：预缩 / 自然缩"></el-input>
+                </label>
+                <label class="span2">
+                  <span>其他加工要求</span>
+                  <el-input v-model="prodOrderDlg.rows[0].AdditionalRequirements" size="small" placeholder="打卷 / 包装 / 标签 / 特殊说明"></el-input>
+                </label>
+              </div>
+            </div>
+            <div class="prod-grid-bottom">
+              <span v-if="prodOrderDlg.form.Id">本单 1 张订单 · 绑定 {{ prodOrderGreySelected.length }} 批白胚</span>
+              <span v-else-if="prodOrderGreySelected.length">已选 {{ prodOrderGreySelected.length }} 批白胚 · 将生成 {{ prodOrderGreySelected.length }} 张订单，每批白胚单独开单</span>
+              <span v-else>请先选择白胚，每批白胚将单独生成一张订单</span>
+              <div class="prod-grid-spacer"></div>
+              <span class="prod-grid-remark-label">订单备注</span>
+              <el-input v-model="prodOrderDlg.form.Remark" size="small" placeholder="客户交期、包装或本次登记的通用说明" style="width:340px"></el-input>
+              <el-button v-if="prodOrderDlg.form.Id" @click="resetProdOrderDraft()">取消修改</el-button>
+              <el-button type="primary" :loading="prodOrderDlg.saving" @click="saveProductionOrder">{{ prodOrderDlg.form.Id ? '保存修改' : '登记订单并锁定白胚' }}</el-button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>客户加工订单</h3>
+              <div class="grey-toolbar" style="margin:0">
+                <el-input v-model="prodOrderKw" placeholder="缸号 / 客户 / 品名 / 色号" size="small" clearable :prefix-icon="Search" @keyup.enter="loadProductionOrders" style="width:260px"></el-input>
+                <el-select v-model="prodOrderStatus" size="small" clearable placeholder="全部状态" style="width:110px" @change="loadProductionOrders">
+                  <el-option label="已登记" value="已登记"></el-option><el-option label="已锁白胚" value="已排卡"></el-option>
+                  <el-option label="生产中" value="生产中"></el-option><el-option label="已完成" value="已完成"></el-option>
+                  <el-option label="已取消" value="已取消"></el-option>
+                </el-select>
+                <el-button size="small" @click="loadProductionOrders">查询</el-button>
+              </div>
+            </div>
+            <el-table ref="prodOrderTable" :data="prodOrderGroups" size="small" stripe row-key="Id"
+              :tree-props="{ children: 'Children' }" :row-class-name="prodOrderRowClass"
+              v-loading="prodOrderLoading" empty-text="暂无登记订单">
+              <el-table-column prop="OrderNo" label="缸号" width="125">
+                <template #default="{row}">
+                  <template v-if="row.IsGroup">
+                    <span class="code">{{ row.CardCount }} 张卡</span><br>
+                    <span class="grey-subtle">{{ row.OrderNoText }}</span>
+                  </template>
+                  <span v-else class="code">{{ row.OrderNo }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="Customer" label="客户" min-width="120"></el-table-column>
+              <el-table-column prop="ProductName" label="客户加工品名" min-width="150" show-overflow-tooltip>
+                <template #default="{row}">{{ row.ProductNameText || row.ProductName }}</template>
+              </el-table-column>
+              <el-table-column label="色号" min-width="155">
+                <template #default="{row}"><span>本厂：{{ row.OurColorNoText || row.OurColorNo || '—' }}</span><br><span class="grey-subtle">客户：{{ row.CustomerColorNoText || row.CustomerColorNo || '—' }}</span></template>
+              </el-table-column>
+              <el-table-column label="数量" width="105" align="right"><template #default="{row}">{{ Number(row.Quantity || 0).toLocaleString('zh-CN') }} {{ row.UnitText || row.Unit }}</template></el-table-column>
+              <el-table-column :label="canSeePricing ? '出库匹数 / 单价' : '出库匹数'" width="135" align="right">
+                <template #default="{row}">
+                  {{ row.Pieces || 0 }} 匹
+                  <template v-if="row.IsGroup"><br><span class="grey-subtle">点击展开明细</span></template>
+                  <template v-else-if="canSeePricing"><br><span class="grey-subtle">¥ {{ Number(row.UnitPrice || 0).toFixed(2) }}</span></template>
+                </template>
+              </el-table-column>
+              <el-table-column label="白胚" width="125" align="center"><template #default="{row}">{{ row.MaterialCount || 0 }} 批 / {{ row.ReservedPieces || 0 }} 匹<br><span class="grey-subtle">入库米数 {{ Number(row.ReservedMeters || 0).toFixed(0) }} 米</span></template></el-table-column>
+              <el-table-column label="状态" width="88" align="center"><template #default="{row}"><el-tag size="small" :type="prodOrderStatusTag(row.Status)" effect="plain">{{ displayStatus(row.Status) }}</el-tag></template></el-table-column>
+              <el-table-column label="登记时间" width="142"><template #default="{row}">{{ row.CreatedAtText || row.CreatedAt }}</template></el-table-column>
+              <el-table-column label="操作" width="220" fixed="right">
+                <template #default="{row}">
+                  <el-button v-if="row.IsGroup" size="small" type="primary" link @click.stop="toggleProductionOrderGroup(row)">展开 / 收起</el-button>
+                  <el-button v-if="!row.IsGroup && row.Status!=='已取消' && row.Status!=='已完成'" size="small" type="primary" link @click="printProductionOrder(row)">打印</el-button>
+                  <el-button v-if="!row.IsGroup && row.Status!=='已取消' && row.Status!=='已完成'" size="small" type="primary" link :disabled="!!row.CardPrintedAt" @click="openProdOrder(row)">编辑</el-button>
+                  <el-popconfirm v-if="!row.IsGroup && row.Status!=='已取消' && row.Status!=='已完成'" title="作废订单并释放已锁定白胚？" @confirm="cancelProductionOrder(row)">
+                    <template #reference><el-button size="small" type="danger" link>作废</el-button></template>
+                  </el-popconfirm>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- ===== 订单白胚查询 ===== -->
+        <div v-if="page==='prodCardQuery'" class="prod-card-query-page">
+          <div class="page-title">
+            <div><h2>订单白胚查询</h2><div class="sub">检索登记订单 · 查看白胚锁定日期、用料与流转卡状态</div></div>
+          </div>
+          <div class="card prod-card-query-card">
+            <div class="prod-card-query-toolbar">
+              <el-input v-model="prodCardQueryKw" size="large" clearable :prefix-icon="Search"
+                placeholder="缸号 / 客户 / 品名 / 色号 / 操作人" style="width:520px"
+                @input="prodCardQueryPage=1" @clear="prodCardQueryPage=1"></el-input>
+              <span class="grey-count">查询结果 <b>{{ prodCardQueryFiltered.length }}</b> 单</span>
+            </div>
+            <div class="prod-card-query-table">
+              <el-table :data="prodCardQueryPageRows" size="small" stripe row-key="Id"
+                v-loading="prodOrderLoading" height="100%" empty-text="没有符合条件的订单记录">
+                <el-table-column prop="OrderNo" label="缸号" width="120">
+                  <template #default="{row}"><span class="code">{{ row.OrderNo }}</span></template>
+                </el-table-column>
+                <el-table-column prop="Customer" label="客户" min-width="130" show-overflow-tooltip></el-table-column>
+                <el-table-column prop="ProductName" label="加工品名" min-width="150" show-overflow-tooltip></el-table-column>
+                <el-table-column label="色号" min-width="150">
+                  <template #default="{row}"><span>本厂：{{ row.OurColorNo || '—' }}</span><br><span class="grey-subtle">客户：{{ row.CustomerColorNo || '—' }}</span></template>
+                </el-table-column>
+                <el-table-column label="数量" width="105" align="right">
+                  <template #default="{row}">{{ Number(row.Quantity || 0).toLocaleString('zh-CN') }} {{ row.Unit }}</template>
+                </el-table-column>
+                <el-table-column label="订单白胚" width="115" align="center">
+                  <template #default="{row}">{{ row.MaterialCount || 0 }} 批 / {{ row.ReservedPieces || 0 }} 匹<br><span class="grey-subtle">入库米数 {{ Number(row.ReservedMeters || 0).toFixed(0) }} 米</span></template>
+                </el-table-column>
+                <el-table-column prop="ScheduledAtText" label="锁白日期" width="135">
+                  <template #default="{row}">{{ row.ScheduledAtText || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="ScheduledBy" label="操作人" width="90">
+                  <template #default="{row}">{{ row.ScheduledBy || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="状态" width="100" align="center">
+                  <template #default="{row}"><el-tag size="small" :type="prodOrderStatusTag(row.Status)" effect="plain">{{ displayStatus(row.Status) }}</el-tag></template>
+                </el-table-column>
+                <el-table-column label="操作" width="72" fixed="right" align="center">
+                  <template #default="{row}">
+                    <el-button v-if="row.CardPrintedAt" size="small" type="primary" link @click="openProductionFlow(row.Id)">查看</el-button>
+                    <span v-else class="grey-subtle">—</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+            <div v-if="prodCardQueryFiltered.length > prodCardQueryPageSize" class="prod-card-query-pager">
+              <el-pagination small background layout="total, prev, pager, next"
+                :current-page="prodCardQueryPage" :page-size="prodCardQueryPageSize"
+                :total="prodCardQueryFiltered.length" @current-change="prodCardQueryPage=$event"></el-pagination>
+            </div>
+          </div>
+        </div>

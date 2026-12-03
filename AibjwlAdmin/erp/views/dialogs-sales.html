@@ -1,0 +1,75 @@
+        <el-dialog v-model="custDlg.show" :title="custDlg.editing ? '编辑客户' : '新增客户'" width="min(1040px, 96vw)" top="4vh"
+          append-to-body :close-on-click-modal="false" class="customer-split-dialog">
+          <div class="customer-split">
+            <section class="customer-form-pane">
+              <div class="customer-pane-title">
+                <div><h4>{{ custDlg.editing ? '客户资料' : '填写新客户' }}</h4></div>
+              </div>
+              <el-form :model="custDlg.form" label-width="84px">
+                <el-form-item label="名称" required><el-input v-model="custDlg.form.Name" placeholder="客户或供应商简称"></el-input></el-form-item>
+                <el-form-item label="客户抬头"><el-input v-model="custDlg.form.Title" placeholder="公司全称（开票抬头）"></el-input></el-form-item>
+                <el-form-item label="业务员">
+                  <el-select v-model="custDlg.form.Salesman" filterable allow-create default-first-option clearable
+                    placeholder="选择业务员或直接输入" style="width:100%">
+                    <el-option v-for="s in salesmanOptions" :key="s.Id" :label="s.Name + (s.Dept ? ' · ' + s.Dept : '')" :value="s.Name"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="联系人"><el-input v-model="custDlg.form.Contact"></el-input></el-form-item>
+                <el-form-item label="电话"><el-input v-model="custDlg.form.Phone"></el-input></el-form-item>
+                <el-form-item label="地址"><el-input v-model="custDlg.form.Address"></el-input></el-form-item>
+              </el-form>
+            </section>
+            <section class="customer-list-pane">
+              <div class="customer-pane-title">
+                <div><h4>已有客户列表</h4><span>边录入边核对，避免重复建档</span></div>
+                <el-tag size="small" effect="plain">共 {{ custDlgFiltered.length }} 家</el-tag>
+              </div>
+              <el-input v-model="custDlg.listKw" size="small" clearable :prefix-icon="Search"
+                placeholder="搜索名称 / 业务员 / 联系人 / 电话" style="margin-bottom:10px"></el-input>
+              <el-table :data="custDlgFiltered" size="small" stripe border max-height="470" empty-text="暂无客户">
+                <el-table-column prop="Name" label="客户名称" min-width="125">
+                  <template #default="{row}"><b>{{ row.Name }}</b></template>
+                </el-table-column>
+                <el-table-column label="类型" width="70" align="center">
+                  <template #default="{row}"><el-tag size="small" :type="row.Type==='供应商'?'warning':'primary'" effect="plain">{{ row.Type }}</el-tag></template>
+                </el-table-column>
+                <el-table-column prop="Contact" label="联系人" width="82">
+                  <template #default="{row}">{{ row.Contact || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="Phone" label="电话" width="112">
+                  <template #default="{row}">{{ row.Phone || '—' }}</template>
+                </el-table-column>
+                <el-table-column prop="BatchCount" label="白坯批次" width="76" align="right"></el-table-column>
+                <el-table-column prop="CreatedAt" label="建档日期" width="96"></el-table-column>
+              </el-table>
+            </section>
+          </div>
+          <template #footer>
+            <el-button @click="custDlg.show=false">取消</el-button>
+            <el-button type="primary" :loading="custDlg.saving" @click="submitCustomer">保存</el-button>
+          </template>
+        </el-dialog>
+
+        <el-drawer v-model="custDetail.show" :title="'客户详情 · ' + (custDetail.row ? custDetail.row.Name : '')" size="400px">
+          <template v-if="custDetail.row">
+            <div style="text-align:center;margin-bottom:14px">
+              <div style="font-size:17px;font-weight:700">{{ custDetail.row.Name }}</div>
+              <div class="sub" style="margin-top:4px">{{ custDetail.row.Title || '（未填写客户抬头）' }}</div>
+            </div>
+            <el-descriptions :column="1" border size="small">
+              <el-descriptions-item label="客户抬头">{{ custDetail.row.Title || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="业务员">{{ custDetail.row.Salesman || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="类型">
+                <el-tag size="small" :type="custDetail.row.Type==='供应商'?'warning':'primary'" effect="plain">{{ custDetail.row.Type }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="联系人">{{ custDetail.row.Contact || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="电话">{{ custDetail.row.Phone || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="地址">{{ custDetail.row.Address || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="累计白坯批次">{{ custDetail.row.BatchCount }} 批</el-descriptions-item>
+              <el-descriptions-item label="建档日期">{{ custDetail.row.CreatedAt }}</el-descriptions-item>
+            </el-descriptions>
+            <div style="margin-top:16px;display:flex;gap:10px">
+              <el-button size="small" type="primary" plain @click="custDetail.show=false; openEditCustomer(custDetail.row)"><el-icon><Edit/></el-icon>&nbsp;编辑资料</el-button>
+            </div>
+          </template>
+        </el-drawer>

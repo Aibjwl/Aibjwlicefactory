@@ -1,0 +1,43 @@
+        <!-- ===== 加工费结算 ===== -->
+        <div v-if="page==='settlement'">
+          <div class="page-title">
+            <div><h2>加工费结算</h2><div class="sub">成品出库自动按米数 × 单价生成对账单（共 {{ settleSummary.total }} 单）→ 确认对账 → 登记开票</div></div>
+            <el-button size="small" @click="loadSettleLines"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(3,1fr)">
+            <div class="kpi blue"><div class="kpi-label">累计应收加工费</div><div class="kpi-value">¥ {{ settleSummary.amount.toLocaleString('zh-CN',{minimumFractionDigits:2}) }}</div><div class="kpi-trend">{{ settleSummary.total }} 张对账单</div></div>
+            <div class="kpi green"><div class="kpi-label">已确认 / 已开票</div><div class="kpi-value">¥ {{ settleSummary.confirmedAmount.toLocaleString('zh-CN',{minimumFractionDigits:2}) }}</div></div>
+            <div class="kpi orange"><div class="kpi-label">待客户确认</div><div class="kpi-value">¥ {{ settleSummary.pendingAmount.toLocaleString('zh-CN',{minimumFractionDigits:2}) }}</div><div class="kpi-trend">{{ settleSummary.pending }} 单待确认</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>客户对账单</h3></div>
+            <el-table :data="settleLines" size="small" stripe>
+              <el-table-column prop="FgBatchNo" label="成品批号" min-width="130"></el-table-column>
+              <el-table-column prop="Customer" label="客户" min-width="130"></el-table-column>
+              <el-table-column label="加工米数" width="110" align="right">
+                <template #default="{row}">{{ Number(row.Meters).toLocaleString() }} m</template>
+              </el-table-column>
+              <el-table-column label="单价" width="90" align="right">
+                <template #default="{row}">¥{{ Number(row.UnitPrice).toFixed(2) }}/m</template>
+              </el-table-column>
+              <el-table-column label="金额" width="120" align="right">
+                <template #default="{row}"><b>¥ {{ Number(row.Amount).toLocaleString('zh-CN',{minimumFractionDigits:2}) }}</b></template>
+              </el-table-column>
+              <el-table-column label="出库日期" width="110">
+                <template #default="{row}">{{ (row.ShipDate||'').slice(0,10) }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{row}">
+                  <el-tag size="small" :type="row.Status==='待确认'?'warning':row.Status==='已确认'?'success':'info'">{{ row.Status }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="180">
+                <template #default="{row}">
+                  <el-button v-if="row.Status==='待确认'" size="small" text type="success" @click="settleStatus(row,'已确认')">确认对账</el-button>
+                  <el-button v-if="row.Status==='已确认'" size="small" text type="primary" @click="settleStatus(row,'已开票')">登记开票</el-button>
+                </template>
+              </el-table-column>
+              <template #empty><div style="padding:30px;color:#999">暂无对账单</div></template>
+            </el-table>
+          </div>
+        </div>

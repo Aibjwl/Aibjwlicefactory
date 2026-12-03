@@ -1,0 +1,24 @@
+  <!-- 启动画面 -->
+  <div class="boot" v-if="boot.show" :class="{fade: boot.fade}">
+    <div class="boot-inner">
+      <img src="assets/img/logo.png" class="boot-logo" alt="logo">
+      <div class="boot-name">智染云 ERP</div>
+      <div class="boot-ver">v0.1.0 · 印染行业数字化管理平台</div>
+      <div class="boot-steps">
+        <div class="boot-step" v-for="s in boot.steps" :key="s.name">
+          <span class="boot-ico">
+            <i v-if="s.state==='wait'" class="dot"></i>
+            <el-icon v-else-if="s.state==='run'" class="spin"><loading></loading></el-icon>
+            <el-icon v-else-if="s.state==='ok'" style="color:#34d399"><circlecheck></circlecheck></el-icon>
+            <el-icon v-else style="color:#f87171"><circleclose></circleclose></el-icon>
+          </span>
+          <span :style="s.state==='fail' ? 'color:#f87171' : ''">{{ s.text }}</span>
+        </div>
+      </div>
+      <div class="boot-bar"><div class="boot-bar-fill" :style="{width: boot.progress + '%'}"></div></div>
+      <div class="boot-foot" v-if="boot.fail">
+        <el-button size="small" @click="runBootChecks">重试检测</el-button>
+        <el-button size="small" type="primary" plain @click="closeBoot">继续进入</el-button>
+      </div>
+    </div>
+  </div>

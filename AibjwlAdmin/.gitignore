@@ -1,0 +1,8 @@
+node_modules/
+config.json
+dist/
+dist-app/
+dist-gui/
+www/
+logs/
+npm-debug.log*

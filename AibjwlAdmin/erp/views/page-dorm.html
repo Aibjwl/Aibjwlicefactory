@@ -1,0 +1,308 @@
+          <!-- 宿舍管理对话框 -->
+          <el-dialog v-model="dormShow" title="宿舍管理" width="960px" append-to-body @open="loadDormAll" class="dorm-dialog">
+            <el-tabs v-model="dormTab" class="dorm-tabs">
+              <!-- 房间看板 -->
+              <el-tab-pane label="房间看板" name="rooms">
+                <div class="dorm-stats">
+                  <div class="ds-cell"><div class="ds-num">{{ dormStats.total }}</div><div class="ds-lab">房间总数</div></div>
+                  <div class="ds-cell blue"><div class="ds-num">{{ dormStats.occ }}</div><div class="ds-lab">已入住人数</div></div>
+                  <div class="ds-cell green"><div class="ds-num">{{ dormStats.free }}</div><div class="ds-lab">剩余床位</div></div>
+                  <div class="ds-cell red"><div class="ds-num">{{ dormStats.full }}</div><div class="ds-lab">满员房间</div></div>
+                </div>
+                <div class="dorm-bar">
+                  <span style="font-size:13px;font-weight:600;color:var(--text)">入住率 <b style="color:var(--primary)">{{ dormStats.rate }}%</b></span>
+                  <el-button size="small" type="primary" @click="openDorm(false)"><el-icon><plus></plus></el-icon>&nbsp;新增房间</el-button>
+                </div>
+                <div v-for="g in dormsByBuilding" :key="g.building" class="bld-group">
+                  <div class="bld-head">
+                    <span class="bld-name">🏢 {{ g.building }}</span>
+                    <span class="bld-stat">{{ g.rooms.length }} 间 · {{ g.occ }}/{{ g.cap }} 人 · 入住率 {{ g.rate }}%</span>
+                  </div>
+                  <div class="dorm-grid">
+                    <div class="dorm-card" v-for="d in g.rooms" :key="d.Id" :class="d.Occupied >= d.Capacity ? 'full' : d.Occupied > 0 ? 'partial' : 'empty'">
+                      <div class="dc-strip"></div>
+                      <div class="dc-head">
+                        <div class="dc-room"><el-icon><house></house></el-icon>&nbsp;{{ d.RoomNo }}</div>
+                        <div class="dc-loc">{{ d.Floor }}F · {{ d.Occupied }}/{{ d.Capacity }}</div>
+                      </div>
+                      <div class="dc-prog">
+                        <div class="dc-prog-bar"><div class="dc-prog-fill" :style="{ width: (d.Capacity ? (d.Occupied / d.Capacity * 100) : 0) + '%' }"></div></div>
+                      </div>
+                      <div class="dc-members">
+                        <template v-if="d.Members.length">
+                          <div class="dc-person" v-for="m in d.Members" :key="m.Id">
+                            <span class="dc-face" :style="m.Gender === '女' ? 'background:#fdf2f8;color:#db2777' : 'background:var(--menu-active-bg);color:var(--primary)'">{{ m.Name[0] }}</span>
+                            <span class="dc-pinfo">
+                              <span class="dc-pname">{{ m.Name }}</span>
+                              <span class="dc-ppos">{{ m.Position || '—' }}<template v-if="daysFrom(m.StartDate) !== null"> · 入住 {{ daysFrom(m.StartDate) }} 天</template></span>
+                            </span>
+                          </div>
+                        </template>
+                        <span v-else class="dc-empty-tag">空房间</span>
+                      </div>
+                      <div class="dc-foot">
+                        <span class="dc-remark">{{ d.Remark || '—' }}</span>
+                        <div class="dc-ops">
+                          <el-button link type="success" size="small" @click="openCheckin(d)" v-if="d.Occupied < d.Capacity">入住</el-button>
+                          <el-button link type="warning" size="small" @click="openCheckout(d)" v-if="d.Occupied > 0">退宿</el-button>
+                          <el-button link type="primary" size="small" @click="openDorm(d)">编辑</el-button>
+                          <el-button link type="danger" size="small" @click="removeDorm(d)">删除</el-button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="np-empty" v-if="!dorms.length">暂无宿舍房间</div>
+              </el-tab-pane>
+
+              <!-- 楼栋管理 -->
+              <el-tab-pane label="楼栋管理" name="buildings">
+                <div class="dorm-bar">
+                  <span style="font-size:13px;font-weight:600;color:var(--text)">宿舍楼栋（共 {{ dormBuildings.length }} 栋）</span>
+                  <el-button size="small" type="primary" @click="openBuilding(false)"><el-icon><plus></plus></el-icon>&nbsp;新增楼栋</el-button>
+                </div>
+                <el-table :data="dormBuildings" size="small" stripe max-height="380">
+                  <el-table-column prop="Name" label="楼栋" width="80"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+                  <el-table-column prop="Address" label="地址" min-width="150"><template #default="{row}">{{ row.Address || '—' }}</template></el-table-column>
+                  <el-table-column prop="Floors" label="楼层" width="60" align="center"></el-table-column>
+                  <el-table-column label="房型" width="70" align="center">
+                    <template #default="{row}"><el-tag size="small" :type="row.Gender==='男'?'primary':row.Gender==='女'?'danger':'info'" effect="plain">{{ row.Gender }}</el-tag></template>
+                  </el-table-column>
+                  <el-table-column prop="RoomCount" label="房间数" width="75" align="center"></el-table-column>
+                  <el-table-column prop="StaffCount" label="入住人数" width="85" align="center"></el-table-column>
+                  <el-table-column label="入住率" width="160">
+                    <template #default="{row}">
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <div class="bld-rate-bar"><div class="bld-rate-fill" :style="{ width: bldRate(row) + '%' }"></div></div>
+                        <span style="font-size:12px;color:var(--text)">{{ bldRate(row) }}%</span>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="Manager" label="负责人" width="90"><template #default="{row}">{{ row.Manager || '—' }}</template></el-table-column>
+                  <el-table-column prop="Remark" label="备注" min-width="120"><template #default="{row}">{{ row.Remark || '—' }}</template></el-table-column>
+                  <el-table-column label="操作" width="120" fixed="right">
+                    <template #default="{row}">
+                      <el-button link type="primary" size="small" @click="openBuilding(row)">编辑</el-button>
+                      <el-button link type="danger" size="small" @click="removeBuilding(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-tab-pane>
+
+              <!-- 合同管理 -->
+              <el-tab-pane label="合同管理" name="contracts">
+                <div class="dorm-bar">
+                  <span style="font-size:13px;font-weight:600;color:var(--text)">住宿合同（生效 {{ contracts.filter(c=>c.Status==='生效').length }} · 已退宿 {{ contracts.filter(c=>c.Status==='已退宿').length }}）</span>
+                  <el-button size="small" type="primary" @click="openContract(false)"><el-icon><plus></plus></el-icon>&nbsp;新增合同</el-button>
+                </div>
+                <el-table :data="contracts" size="small" stripe max-height="380">
+                  <el-table-column prop="EmpName" label="员工" width="80"><template #default="{row}"><b>{{ row.EmpName }}</b></template></el-table-column>
+                  <el-table-column prop="RoomNo" label="房间" width="75"></el-table-column>
+                  <el-table-column prop="StartDate" label="入住日期" width="95"></el-table-column>
+                  <el-table-column prop="Months" label="期限" width="60" align="center">
+                    <template #default="{row}">{{ row.Months }}月</template>
+                  </el-table-column>
+                  <el-table-column prop="EndDate" label="到期日期" width="95">
+                    <template #default="{row}"><span :style="isExpired(row.EndDate) ? 'color:#ef4444;font-weight:600' : daysToExpire(row.EndDate) !== null && daysToExpire(row.EndDate) <= 30 ? 'color:#f59e0b;font-weight:600' : ''">{{ row.EndDate }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="剩余" width="70" align="center">
+                    <template #default="{row}">
+                      <el-tag v-if="daysToExpire(row.EndDate) !== null" size="small" :type="daysToExpire(row.EndDate) < 0 ? 'danger' : daysToExpire(row.EndDate) <= 30 ? 'warning' : 'success'" effect="plain">{{ daysToExpire(row.EndDate) < 0 ? '已过期' : daysToExpire(row.EndDate) + '天' }}</el-tag>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="押金/月租" width="100" align="center">
+                    <template #default="{row}">{{ row.Deposit }} / {{ row.Rent }}</template>
+                  </el-table-column>
+                  <el-table-column label="状态" width="80">
+                    <template #default="{row}"><el-tag size="small" :type="row.Status==='生效'?'success':row.Status==='已退宿'?'info':'warning'" effect="plain">{{ row.Status }}</el-tag></template>
+                  </el-table-column>
+                  <el-table-column prop="CheckoutDate" label="退宿日期" width="95"><template #default="{row}">{{ row.CheckoutDate || '—' }}</template></el-table-column>
+                  <el-table-column prop="Remark" label="备注" min-width="120"><template #default="{row}">{{ row.Remark || '—' }}</template></el-table-column>
+                  <el-table-column label="操作" width="160" fixed="right">
+                    <template #default="{row}">
+                      <el-button v-if="row.Status === '生效'" link type="success" size="small" @click="renewContract(row)">续签</el-button>
+                      <el-button link type="primary" size="small" @click="openContract(row)">编辑</el-button>
+                      <el-button link type="danger" size="small" @click="removeContract(row)">删除</el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </el-tab-pane>
+            </el-tabs>
+          </el-dialog>
+
+          <!-- 楼栋新增/编辑 -->
+          <el-dialog v-model="bldDlg.show" :title="bldDlg.form.Id ? '编辑楼栋' : '新增楼栋'" width="420px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item label="楼栋名" required>
+                <el-select v-model="bldDlg.form.Name" placeholder="选择或输入楼栋名" filterable allow-create default-first-option style="width:100%">
+                  <el-option v-for="b in ['A栋','B栋','C栋','D栋','E栋','男生楼','女生楼','综合楼','职工公寓']" :key="b" :label="b" :value="b"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="地址"><el-input v-model="bldDlg.form.Address" placeholder="如 厂区北侧宿舍楼"></el-input></el-form-item>
+              <el-form-item label="楼层数"><el-input-number v-model="bldDlg.form.Floors" :min="1" :max="30" style="width:100%"></el-input-number></el-form-item>
+              <el-form-item label="房型">
+                <el-radio-group v-model="bldDlg.form.Gender">
+                  <el-radio value="男">男</el-radio>
+                  <el-radio value="女">女</el-radio>
+                  <el-radio value="混合">混合</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="负责人">
+                <el-select v-model="bldDlg.form.Manager" placeholder="选择员工" filterable clearable style="width:100%">
+                  <el-option v-for="e in employees.filter(x => x.Status==='在职')" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="备注"><el-input v-model="bldDlg.form.Remark" type="textarea" :rows="2"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="bldDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="bldDlg.saving" @click="submitBuilding">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 合同新增/编辑 -->
+          <el-dialog v-model="contractDlg.show" :title="contractDlg.form.Id ? '编辑合同' : '新增住宿合同'" width="460px" append-to-body>
+            <el-form label-width="90px">
+              <el-form-item label="员工" required>
+                <el-select v-model="contractDlg.form.EmpName" placeholder="选择员工" filterable allow-create style="width:100%">
+                  <el-option v-for="e in employees" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '') + (e.DormRoom ? ' · 现 '+e.DormRoom : '')" :value="e.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="房间号" required>
+                <el-select v-model="contractDlg.form.RoomNo" placeholder="选择房间" filterable allow-create style="width:100%">
+                  <el-option v-for="d in dorms" :key="d.Id" :label="d.RoomNo + '（'+d.Building+' · '+d.Occupied+'/'+d.Capacity+'）'" :value="d.RoomNo"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="入住日期" required><el-date-picker v-model="contractDlg.form.StartDate" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+              <el-form-item label="合同期限"><el-input-number v-model="contractDlg.form.Months" :min="1" :max="60" style="width:100%"></el-input-number><span style="margin-left:8px;color:#94a3b8;font-size:12px">月（到期日自动计算）</span></el-form-item>
+              <el-form-item label="押金(元)"><el-input-number v-model="contractDlg.form.Deposit" :min="0" :step="50" style="width:100%"></el-input-number></el-form-item>
+              <el-form-item label="月租(元)"><el-input-number v-model="contractDlg.form.Rent" :min="0" :step="50" style="width:100%"></el-input-number></el-form-item>
+              <el-form-item label="状态">
+                <el-radio-group v-model="contractDlg.form.Status">
+                  <el-radio value="生效">生效</el-radio>
+                  <el-radio value="已退宿">已退宿</el-radio>
+                  <el-radio value="已到期">已到期</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="退宿日期" v-if="contractDlg.form.Status !== '生效'"><el-date-picker v-model="contractDlg.form.CheckoutDate" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+              <el-form-item label="备注"><el-input v-model="contractDlg.form.Remark" placeholder="选填"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="contractDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="contractDlg.saving" @click="submitContract">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 入住/退宿选择员工 -->
+          <el-dialog v-model="dormMoveDlg.show" :title="dormMoveDlg.title" width="420px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item :label="dormMoveDlg.mode === 'in' ? '入住员工' : '退宿员工'">
+                <el-select v-model="dormMoveDlg.empName" placeholder="选择员工" filterable style="width:100%">
+                  <el-option v-for="e in dormMoveCandidates" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '') + (e.DormRoom ? ' · 现 '+e.DormRoom : ' · 未入住')" :value="e.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <template v-if="dormMoveDlg.mode === 'in'">
+                <el-divider content-position="left">住宿合同</el-divider>
+                <el-form-item label="签订合同">
+                  <el-switch v-model="dormMoveDlg.contract" active-text="签订" inactive-text="不签"></el-switch>
+                </el-form-item>
+                <template v-if="dormMoveDlg.contract">
+                  <div class="emp-grid2">
+                    <el-form-item label="入住日期">
+                      <el-date-picker v-model="dormMoveDlg.cStart" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker>
+                    </el-form-item>
+                    <el-form-item label="期限(月)">
+                      <el-input-number v-model="dormMoveDlg.cMonths" :min="1" :max="60" style="width:100%"></el-input-number>
+                    </el-form-item>
+                    <el-form-item label="押金(元)">
+                      <el-input-number v-model="dormMoveDlg.cDeposit" :min="0" :step="50" style="width:100%"></el-input-number>
+                    </el-form-item>
+                    <el-form-item label="月租(元)">
+                      <el-input-number v-model="dormMoveDlg.cRent" :min="0" :step="50" style="width:100%"></el-input-number>
+                    </el-form-item>
+                  </div>
+                  <div class="dmc-tip">到期日期自动计算 · 押金默认 200，员工宿舍月租 0</div>
+                </template>
+              </template>
+            </el-form>
+            <template #footer>
+              <el-button @click="dormMoveDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="dormMoveDlg.saving" @click="submitDormMove">{{ dormMoveDlg.mode === 'in' ? '确认入住' : '确认退宿' }}</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 宿舍新增/编辑 -->
+          <el-dialog v-model="dormDlg.show" :title="dormDlg.form.Id ? '编辑房间' : '新增房间'" width="380px" append-to-body>
+            <el-form label-width="80px">
+              <el-form-item label="房间号" required><el-input v-model="dormDlg.form.RoomNo" placeholder="如 A-103"></el-input></el-form-item>
+              <el-form-item label="楼栋" required>
+                <el-select v-model="dormDlg.form.Building" placeholder="选择楼栋（楼栋管理中维护）" filterable allow-create default-first-option style="width:100%">
+                  <el-option v-for="b in dormBuildings" :key="b.Id" :label="b.Name" :value="b.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="楼层"><el-input-number v-model="dormDlg.form.Floor" :min="1" :max="20" style="width:100%"></el-input-number></el-form-item>
+              <el-form-item label="容纳人数"><el-input-number v-model="dormDlg.form.Capacity" :min="1" :max="20" style="width:100%"></el-input-number></el-form-item>
+              <el-form-item label="备注"><el-input v-model="dormDlg.form.Remark" placeholder="如 男生宿舍"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="dormDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="dormDlg.saving" @click="submitDorm">保存</el-button>
+            </template>
+          </el-dialog>
+
+          <!-- 离职交接对话框 -->
+          <el-dialog v-model="handoverShow" title="离职交接" width="780px" append-to-body @open="loadHandovers">
+            <div style="display:flex;justify-content:space-between;margin-bottom:10px">
+              <div style="font-size:12px;color:#94a3b8">共 {{ handovers.length }} 条 · 待交接 {{ handovers.filter(h=>h.Status==='待交接').length }} · 交接中 {{ handovers.filter(h=>h.Status==='交接中').length }} · 已完成 {{ handovers.filter(h=>h.Status==='已交接').length }}</div>
+              <el-button size="small" type="primary" @click="openHandover(false)"><el-icon><plus></plus></el-icon>&nbsp;登记交接</el-button>
+            </div>
+            <el-table :data="handovers" size="small" stripe max-height="380">
+              <el-table-column prop="EmpName" label="离职人" width="80"><template #default="{row}"><b>{{ row.EmpName }}</b></template></el-table-column>
+              <el-table-column prop="Dept" label="部门" width="80"></el-table-column>
+              <el-table-column prop="Position" label="职位" width="90"><template #default="{row}">{{ row.Position || '—' }}</template></el-table-column>
+              <el-table-column prop="HandoverItems" label="交接内容" min-width="170"><template #default="{row}"><span style="font-size:12px">{{ row.HandoverItems }}</span></template></el-table-column>
+              <el-table-column prop="Receiver" label="接交人" width="80"><template #default="{row}">{{ row.Receiver || '—' }}</template></el-table-column>
+              <el-table-column prop="PlanDate" label="计划日期" width="95"><template #default="{row}">{{ row.PlanDate || '—' }}</template></el-table-column>
+              <el-table-column label="状态" width="80">
+                <template #default="{row}"><el-tag size="small" :type="row.Status==='已交接'?'success':row.Status==='交接中'?'warning':'info'" effect="plain">{{ row.Status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="操作" width="120" fixed="right">
+                <template #default="{row}">
+                  <el-button link type="primary" size="small" @click="openHandover(row)">编辑</el-button>
+                  <el-button link type="danger" size="small" @click="removeHandover(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </el-dialog>
+
+          <!-- 离职交接新增/编辑 -->
+          <el-dialog v-model="handoverDlg.show" :title="handoverDlg.form.Id ? '编辑交接' : '登记离职交接'" width="480px" append-to-body>
+            <el-form label-width="90px">
+              <el-form-item label="离职员工" required>
+                <el-select v-model="handoverDlg.form.EmpName" placeholder="选择员工（自动带出部门职位）" filterable allow-create style="width:100%" @change="onHandoverEmp">
+                  <el-option v-for="e in employees.filter(x => x.Status==='在职')" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="部门"><el-input v-model="handoverDlg.form.Dept" placeholder="自动带出"></el-input></el-form-item>
+              <el-form-item label="职位"><el-input v-model="handoverDlg.form.Position" placeholder="自动带出"></el-input></el-form-item>
+              <el-form-item label="交接内容" required><el-input v-model="handoverDlg.form.HandoverItems" type="textarea" :rows="3" placeholder="如：工牌、库房钥匙、交接班台账、未完成工单"></el-input></el-form-item>
+              <el-form-item label="接交人">
+                <el-select v-model="handoverDlg.form.Receiver" placeholder="选择接交人" filterable clearable style="width:100%">
+                  <el-option v-for="e in employees.filter(x => x.Status==='在职' && x.Name !== handoverDlg.form.EmpName)" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="计划日期"><el-date-picker v-model="handoverDlg.form.PlanDate" type="date" value-format="YYYY-MM-DD" style="width:100%"></el-date-picker></el-form-item>
+              <el-form-item label="状态">
+                <el-radio-group v-model="handoverDlg.form.Status">
+                  <el-radio value="待交接">待交接</el-radio>
+                  <el-radio value="交接中">交接中</el-radio>
+                  <el-radio value="已交接">已交接</el-radio>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item label="备注"><el-input v-model="handoverDlg.form.Remark" placeholder="选填"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+              <el-button @click="handoverDlg.show=false">取消</el-button>
+              <el-button type="primary" :loading="handoverDlg.saving" @click="submitHandover">保存</el-button>
+            </template>
+          </el-dialog>

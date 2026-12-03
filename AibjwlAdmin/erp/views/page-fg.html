@@ -1,0 +1,150 @@
+        <!-- ===== 成品细码单 ===== -->
+        <div v-if="page==='fgCode'">
+          <div class="page-title">
+            <div><h2>成品细码单</h2><div class="sub">按缸次成品自动分卷开码 · 每卷独立卷号与米数 · 随货同行</div></div>
+            <div><el-input v-model="fgKw" placeholder="批号 / 缸号 / 客户 / 布种" size="small" style="width:220px" clearable :prefix-icon="Search"></el-input></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi violet"><div class="kpi-label">可开码批次</div><div class="kpi-value">{{ fgGradableCount }} 批</div><div class="kpi-trend">已定等（非待检/回修）</div></div>
+            <div class="kpi blue"><div class="kpi-label">分卷总数</div><div class="kpi-value">{{ fgTotalRolls }} 卷</div><div class="kpi-trend">按每卷约 1200 米折算</div></div>
+            <div class="kpi green"><div class="kpi-label">当前选中</div><div class="kpi-value" style="font-size:16px">{{ fgCodeBatch ? fgCodeBatch.BatchNo : '未选择' }}</div></div>
+            <div class="kpi cyan"><div class="kpi-label">待检未定等</div><div class="kpi-value">{{ fgBatches.filter(f=>f.Grade==='待检').length }} 批</div><div class="kpi-trend">定等后才可开码</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>成品批次</h3></div>
+            <el-table :data="fgListFiltered" size="small" stripe highlight-current-row @current-change="pickFgCodeRow" style="cursor:pointer">
+              <el-table-column prop="BatchNo" label="批号" width="120"></el-table-column>
+              <el-table-column prop="TankNo" label="缸号" width="90"></el-table-column>
+              <el-table-column prop="Customer" label="客户" width="110"></el-table-column>
+              <el-table-column prop="FabricName" label="布种" min-width="120"></el-table-column>
+              <el-table-column prop="Color" label="颜色" width="90"><template #default="{row}">{{ row.Color || '—' }}</template></el-table-column>
+              <el-table-column prop="Meters" label="米数" width="85" align="right"></el-table-column>
+              <el-table-column label="等级" width="80">
+                <template #default="{row}"><el-tag size="small" :type="row.Grade==='一等品'?'success':row.Grade==='待检'?'info':row.Grade==='回修'?'danger':'warning'">{{ row.Grade }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="分卷" width="70" align="right"><template #default="{row}">{{ rollCount(row.Meters) }}</template></el-table-column>
+              <el-table-column label="状态" width="80">
+                <template #default="{row}"><el-tag size="small" effect="plain" :type="fgStatusTag(row.Status)">{{ row.Status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="操作" width="90" fixed="right">
+                <template #default="{row}"><el-button size="small" link type="primary" @click.stop="pickFgCodeRow(row)">开码单</el-button></template>
+              </el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!fgBatches.length">暂无成品</div>
+          </div>
+          <div class="card" style="margin-top:12px" v-if="fgCodeBatch">
+            <div class="card-title">
+              <h3>码单明细 · {{ fgCodeBatch.BatchNo }}</h3>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span style="font-size:12px;color:#94a3b8">共 {{ fgCodeRolls.length }} 卷</span>
+                <el-button size="small" :disabled="isViewer" @click="openFgCodeEdit(fgCodeBatch)"><el-icon><Edit/></el-icon>&nbsp;修改</el-button>
+                <el-button size="small" type="primary" @click="printFgCode(fgCodeBatch)"><el-icon><Printer/></el-icon>&nbsp;打印码单</el-button>
+              </div>
+            </div>
+            <el-descriptions :column="4" size="small" border>
+              <el-descriptions-item label="客户">{{ fgCodeBatch.Customer }}</el-descriptions-item>
+              <el-descriptions-item label="缸号">{{ fgCodeBatch.TankNo }}</el-descriptions-item>
+              <el-descriptions-item label="布种">{{ fgCodeBatch.FabricName }}</el-descriptions-item>
+              <el-descriptions-item label="颜色">{{ fgCodeBatch.Color || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="总米数">{{ fgCodeBatch.Meters }} 米</el-descriptions-item>
+              <el-descriptions-item label="总重量">{{ fgCodeBatch.WeightKg }} kg</el-descriptions-item>
+              <el-descriptions-item label="等级"><el-tag size="small" :type="fgCodeBatch.Grade==='一等品'?'success':'warning'">{{ fgCodeBatch.Grade }}</el-tag></el-descriptions-item>
+              <el-descriptions-item label="库位">{{ fgCodeBatch.Location || '未上架' }}</el-descriptions-item>
+              <el-descriptions-item label="备注" :span="4">{{ fgCodeBatch.CodeRemark || '—' }}</el-descriptions-item>
+            </el-descriptions>
+            <el-table :data="fgCodeRolls" size="small" border style="margin-top:10px" max-height="300">
+              <el-table-column prop="no" label="卷号" width="100"></el-table-column>
+              <el-table-column prop="meters" label="米数" width="110" align="right"></el-table-column>
+              <el-table-column prop="weight" label="重量(kg)" width="110" align="right"></el-table-column>
+              <el-table-column label="批号 / 缸号"><template #default="{}">{{ fgCodeBatch.BatchNo }} / {{ fgCodeBatch.TankNo }}</template></el-table-column>
+              <el-table-column label="布种 / 颜色"><template #default="{}">{{ fgCodeBatch.FabricName }} · {{ fgCodeBatch.Color || '—' }}</template></el-table-column>
+              <el-table-column prop="grade" label="等级" width="90"></el-table-column>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- ===== 成品入库单 ===== -->
+        <div v-if="page==='fgIn'">
+          <div class="page-title">
+            <div><h2>成品入库单</h2><div class="sub">末道工序刷完 → 自动生成待入库成品批 → 检验定等后正式入成品库</div></div>
+            <div><el-input v-model="fgInKw" placeholder="批号 / 缸号 / 客户" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi violet"><div class="kpi-label">本月入库</div><div class="kpi-value">{{ fgInMonthCount }} 批</div></div>
+            <div class="kpi blue"><div class="kpi-label">本月入库米数</div><div class="kpi-value">{{ (fgInMonthMeters / 1000).toFixed(1) }} 千米</div></div>
+            <div class="kpi green"><div class="kpi-label">本月入库重量</div><div class="kpi-value">{{ fgInMonthWeight.toFixed(0) }} kg</div></div>
+            <div class="kpi orange"><div class="kpi-label">在库成品</div><div class="kpi-value">{{ fgBatches.filter(f=>f.Status==='在库').length }} 批</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>成品入库记录</h3></div>
+            <el-table :data="fgInList" size="small" stripe>
+              <el-table-column prop="CreatedAt" label="入库时间" width="140"></el-table-column>
+              <el-table-column prop="BatchNo" label="成品批号" width="125"></el-table-column>
+              <el-table-column prop="TankNo" label="缸号" width="90"></el-table-column>
+              <el-table-column prop="Customer" label="客户" width="110"></el-table-column>
+              <el-table-column prop="FabricName" label="布种" min-width="120"></el-table-column>
+              <el-table-column prop="Color" label="颜色" width="90"><template #default="{row}">{{ row.Color || '—' }}</template></el-table-column>
+              <el-table-column prop="Meters" label="米数" width="85" align="right"></el-table-column>
+              <el-table-column prop="WeightKg" label="重量(kg)" width="95" align="right"></el-table-column>
+              <el-table-column label="等级" width="80">
+                <template #default="{row}"><el-tag size="small" :type="row.Grade==='一等品'?'success':row.Grade==='待检'?'info':row.Grade==='回修'?'danger':'warning'">{{ row.Grade }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Location" label="库位" width="80"><template #default="{row}">{{ row.Location || '未上架' }}</template></el-table-column>
+              <el-table-column label="状态" width="80">
+                <template #default="{row}"><el-tag size="small" effect="plain" :type="fgStatusTag(row.Status)">{{ row.Status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="业务单" width="80" fixed="right">
+                <template #default="{row}"><el-button size="small" link type="primary" @click="openInventoryBill('成品入库', row.Id)">业务单</el-button></template>
+              </el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!fgInList.length">暂无入库记录</div>
+          </div>
+        </div>
+
+        <!-- ===== 成品综合查询 ===== -->
+        <div v-if="page==='fgstock'">
+          <div class="page-title">
+            <div><h2>成品综合查询</h2><div class="sub">在库成品实时库存 · 检验定等 → 码单打印 → 在库查询</div></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(5,1fr)">
+            <div class="kpi violet"><div class="kpi-label">成品批次</div><div class="kpi-value">{{ fgBatches.length }} 批</div></div>
+            <div class="kpi blue"><div class="kpi-label">库存总米数</div><div class="kpi-value">{{ (fgBatches.filter(f=>f.Status==='在库').reduce((s,f)=>s+Number(f.Meters||0),0) / 1000).toFixed(1) }} 千米</div></div>
+            <div class="kpi green"><div class="kpi-label">一等品率</div><div class="kpi-value">{{ fgFirstRate }}%</div></div>
+            <div class="kpi cyan"><div class="kpi-label">待入库批次</div><div class="kpi-value">{{ fgBatches.filter(f=>f.Status==='待入库').length }} 批</div></div>
+            <div class="kpi orange"><div class="kpi-label">已出库</div><div class="kpi-value">{{ fgBatches.filter(f=>f.Status==='已出库').length }} 批</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>成品库存 · 缸次成品管理</h3>
+              <div style="display:flex;gap:8px;align-items:center">
+                <el-input v-model="fgKw" placeholder="缸号 / 客户 / 布种 / 颜色" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+              </div>
+            </div>
+            <el-table :data="fgListFiltered" size="small" stripe>
+              <el-table-column prop="TankNo" label="缸号" width="90"></el-table-column>
+              <el-table-column prop="BatchNo" label="成品批号" width="110"></el-table-column>
+              <el-table-column prop="Customer" label="客户" width="100"></el-table-column>
+              <el-table-column prop="FabricName" label="布种" min-width="110"></el-table-column>
+              <el-table-column prop="Meters" label="米数" width="85" align="right"></el-table-column>
+              <el-table-column prop="WeightKg" label="重量(kg)" width="90" align="right"></el-table-column>
+              <el-table-column label="等级" width="80">
+                <template #default="{row}">
+                  <el-tag size="small" :type="row.Grade==='一等品'?'success':row.Grade==='待检'?'info':row.Grade==='回修'?'danger':'warning'">{{ row.Grade }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="Location" label="库位" width="75"><template #default="{row}">{{ row.Location || '—' }}</template></el-table-column>
+              <el-table-column prop="CreatedAt" label="入库时间" width="125"></el-table-column>
+              <el-table-column label="状态" width="80">
+                <template #default="{row}"><el-tag size="small" :type="fgStatusTag(row.Status)" effect="plain">{{ row.Status }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="操作" width="235" fixed="right">
+                <template #default="{row}">
+                  <el-button v-if="row.Grade==='待检' && ['待入库','在库'].includes(row.Status) && !isViewer" link type="primary" size="small" @click="openFgGrade(row)">检验定等</el-button>
+                  <el-button v-if="['待入库','在库'].includes(row.Status) && !isViewer" size="small" link type="primary" @click="openFgEdit(row)">修改</el-button>
+                  <el-button size="small" link type="primary" @click="openFgCode(row)">码单</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!fgBatches.length">暂无成品</div>
+          </div>
+        </div>

@@ -1,0 +1,268 @@
+        <el-dialog v-model="prodProcessPickDlg.show" width="1120px" top="4vh" append-to-body :close-on-click-modal="false">
+          <template #header>
+            <div class="prod-process-workbench-title"><el-icon><SetUp/></el-icon><span>工序编码及流程设定</span></div>
+          </template>
+          <div class="prod-process-workbench">
+            <aside class="prod-process-catalog">
+              <div class="prod-process-tab">当前工艺流程</div>
+              <div class="prod-process-catalog-search">
+                <el-select v-model="prodProcessPickDlg.activeProcess" size="small" filterable allow-create default-first-option
+                  placeholder="选择要添加的工序" style="width:100%" @change="appendProdProcessFromCatalog(false)">
+                  <el-option v-for="processName in prodProcessOptions" :key="processName" :label="processName" :value="processName"></el-option>
+                </el-select>
+              </div>
+              <div class="prod-process-catalog-list">
+                <div v-for="(processName, index) in (prodProcessPickDlg.Processes || [])" :key="processName + index"
+                  class="prod-process-catalog-row"
+                  :class="{active:prodProcessPickDlg.activeStep===index,dragging:prodProcessPickDlg.dragIndex===index,'drag-over':prodProcessPickDlg.dragOverIndex===index&&prodProcessPickDlg.dragIndex!==index}"
+                  draggable="true" @dragstart="startProdProcessDrag(index,$event)"
+                  @dragover.prevent="overProdProcessDrag(index)" @dragleave="leaveProdProcessDrag(index)"
+                  @drop.prevent="dropProdProcess(index)" @dragend="endProdProcessDrag"
+                  @click="prodProcessPickDlg.activeStep=index; prodProcessPickDlg.activeProcess=processName">
+                  <span class="prod-process-drag" title="拖动调整顺序">
+                    <svg viewBox="0 0 8 14" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>
+                  </span>
+                  <span class="prod-process-index">{{ index + 1 }}</span><b>{{ processName }}</b>
+                  <button class="prod-process-remove" type="button" title="取消此工序" aria-label="取消此工序" @click.stop="removeProdProcessAt(index)">×</button>
+                </div>
+              </div>
+            </aside>
+            <main class="prod-process-flow-pane">
+              <div class="prod-process-tab active">工序流程设置</div>
+              <div class="prod-process-meta">
+                <span>帐套名称</span>
+                <el-select v-model="prodProcessPickDlg.account" size="small" style="width:130px">
+                  <el-option label="01生产厂" value="01生产厂"></el-option>
+                </el-select>
+                <span>工艺流程类别</span>
+                <div class="prod-process-category-control">
+                  <el-input v-model="prodProcessPickDlg.category" size="small" placeholder="选择右侧流程或输入类别"></el-input>
+                  <button class="prod-process-compact-btn" type="button" title="确认并保存流程" aria-label="确认并保存流程"
+                    :disabled="prodProcessPickDlg.saving" @click="saveProdProcessFlow">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4.8"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="prod-process-picker-head">
+                <span>{{ prodProcessPickFiltered.length }} 条工艺流程</span>
+              </div>
+              <div class="prod-process-table-wrap">
+                <el-table :data="prodProcessPickFiltered" size="small" border stripe
+                  class="prod-process-picker-table" :row-class-name="prodProcessPickRowClass"
+                  @row-click="selectProdProcessPresetForPicker" @row-dblclick="applyProdProcessPickPreset">
+                  <el-table-column label="工艺流程类别" width="220">
+                    <template #default="{row}"><span class="prod-process-category">{{ row.ProductName }}</span></template>
+                  </el-table-column>
+                  <el-table-column label="生产流程">
+                    <template #default="{row}"><span class="prod-process-flow">{{ (row.Processes || []).join('-') }}</span></template>
+                  </el-table-column>
+                </el-table>
+              </div>
+            </main>
+          </div>
+          <template #footer>
+            <el-button @click="closeProdProcessWorkbench">{{ prodProcessPickDlg.row ? '取消' : '关闭' }}</el-button>
+            <el-button v-if="prodProcessPickDlg.row" type="primary" @click="applyProdProcessPicker">应用到当前订单行</el-button>
+            <el-button v-else type="primary" :loading="prodProcessPickDlg.saving" @click="saveProdProcessFlow">保存流程</el-button>
+          </template>
+        </el-dialog>
+
+        <el-drawer v-model="partsLowDlg.show" title="低库存预警明细 · 配件" size="640px">
+          <el-alert type="warning" :closable="false" style="margin-bottom:12px"
+            :title="'共 ' + partsLowList.length + ' 项配件不高于安全库存' + (partsLowList.some(p => Number(p.Qty) === 0) ? '，其中 ' + partsLowList.filter(p => Number(p.Qty) === 0).length + ' 项已耗尽' : '')"></el-alert>
+          <el-table :data="partsLowList" size="small" stripe>
+            <el-table-column prop="Code" label="编号" width="90"></el-table-column>
+            <el-table-column prop="Name" label="配件名称" min-width="110"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+            <el-table-column prop="Spec" label="规格" min-width="100"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+            <el-table-column label="当前库存" width="85" align="right">
+              <template #default="{row}"><b :style="{color: Number(row.Qty) === 0 ? '#ef4444' : '#ea580c'}">{{ row.Qty }} {{ row.Unit }}</b></template>
+            </el-table-column>
+            <el-table-column prop="SafeQty" label="安全库存" width="80" align="right"></el-table-column>
+            <el-table-column label="缺口" width="70" align="right">
+              <template #default="{row}"><span v-if="row.Gap > 0" style="color:#ef4444;font-weight:600">-{{ row.Gap }} {{ row.Unit }}</span><span v-else style="color:#16a34a">达标</span></template>
+            </el-table-column>
+            <el-table-column label="操作" width="90" fixed="right">
+              <template #default="{row}">
+                <el-button size="small" text type="success" :disabled="isViewer" @click="openUse(row, '入库', 'partsCode')">补货入库</el-button>
+              </template>
+            </el-table-column>
+            <template #empty><div style="padding:30px;color:#999">没有低库存配件，库存状态良好</div></template>
+          </el-table>
+        </el-drawer>
+
+        <!-- 当前客户历史登记订单 -->
+        <el-dialog v-model="prodHistoryDlg.show" :title="'客户历史订单 · ' + (prodHistoryDlg.customer || '')"
+          width="920px" top="5vh" append-to-body>
+          <div class="prod-history-summary">
+            <div><span>历史订单</span><b>{{ prodHistoryDlg.list.length }} 单</b></div>
+            <div><span>累计数量</span><b>{{ Number(prodHistoryDlg.totalQuantity || 0).toLocaleString('zh-CN') }}</b></div>
+            <div><span>最近订单</span><b>{{ prodHistoryDlg.list.length ? (prodHistoryDlg.list[0].OrderNo || '—') : '暂无历史' }}</b></div>
+          </div>
+          <el-table :data="prodHistoryDlg.list" v-loading="prodHistoryDlg.loading" size="small" stripe max-height="62vh"
+            empty-text="该客户暂无历史登记订单">
+            <el-table-column type="expand">
+              <template #default="{row}">
+                <div class="prod-history-expand">
+                  <el-descriptions :column="3" size="small" border>
+                    <el-descriptions-item label="本厂色号">{{ row.OurColorNo || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="客户色号">{{ row.CustomerColorNo || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="成品门幅">{{ row.FinishedWidth || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="成品克重">{{ row.FinishedGramWeight || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="白坯克重">{{ row.GreyGramWeight || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="纸管 / 缩水">{{ row.PaperTube || '—' }} / {{ row.ShrinkMethod || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="工艺选项" :span="3">
+                      <el-tag v-for="p in row.Processes" :key="p" size="small" effect="plain" style="margin-right:6px">{{ p }}</el-tag>
+                      <span v-if="!(row.Processes || []).length">—</span>
+                    </el-descriptions-item>
+                    <el-descriptions-item label="工艺要求" :span="3">{{ row.ProcessRequirements || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="其他加工要求" :span="3">{{ row.AdditionalRequirements || row.Remark || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="订单白胚">{{ row.MaterialCount || 0 }} 批 / {{ row.ReservedPieces || 0 }} 匹；入库米数 {{ Number(row.ReservedMeters || 0).toFixed(2) }} 米 / 入库重量 {{ Number(row.ReservedWeight || 0).toFixed(2) }} kg</el-descriptions-item>
+                    <el-descriptions-item label="登记人">{{ row.CreatedBy || '—' }}</el-descriptions-item>
+                    <el-descriptions-item label="流转卡打印">{{ row.CardPrintedAtText || '未打印' }}</el-descriptions-item>
+                  </el-descriptions>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="OrderNo" label="缸号" width="126"><template #default="{row}"><span class="code">{{ row.OrderNo }}</span></template></el-table-column>
+            <el-table-column prop="ProductName" label="客户加工品名" min-width="150"></el-table-column>
+            <el-table-column label="色号" min-width="145"><template #default="{row}"><span>本厂 {{ row.OurColorNo || '—' }}</span><br><span class="grey-subtle">客户 {{ row.CustomerColorNo || '—' }}</span></template></el-table-column>
+            <el-table-column label="数量 / 出库匹数" width="135" align="right"><template #default="{row}">{{ Number(row.Quantity || 0).toLocaleString('zh-CN') }} {{ row.Unit }}<br><span class="grey-subtle">出库 {{ row.Pieces || 0 }} 匹</span></template></el-table-column>
+            <el-table-column v-if="canSeePricing" label="单价 / 包缸费" width="120" align="right"><template #default="{row}">¥ {{ Number(row.UnitPrice || 0).toFixed(2) }}<br><span class="grey-subtle">¥ {{ Number(row.PackageFee || 0).toFixed(2) }}</span></template></el-table-column>
+            <el-table-column label="状态" width="82" align="center"><template #default="{row}"><el-tag size="small" :type="prodOrderStatusTag(row.Status)" effect="plain">{{ displayStatus(row.Status) }}</el-tag></template></el-table-column>
+            <el-table-column label="登记时间" width="142"><template #default="{row}">{{ row.CreatedAtText || row.CreatedAt }}</template></el-table-column>
+            <el-table-column label="操作" width="112" fixed="right" align="center">
+              <template #default="{row}">
+                <el-button size="small" type="primary" text @click="copyHistoryOrderToNew(row)">复制到新增</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <template #footer><el-button @click="prodHistoryDlg.show=false">关闭</el-button></template>
+        </el-dialog>
+
+        <!-- 生产流转卡预览与打印 -->
+        <el-dialog v-model="flowCard.show" title="生产流转卡 · 核对与打印" width="980px" top="3vh" append-to-body :close-on-click-modal="false">
+          <div v-if="flowCard.order" class="flow-preview-wrap">
+            <div class="flow-preview-sheet flow-design-paper"
+              :class="{ 'flow-landscape': flowCard.cfg.orientation==='landscape' }"
+              :style="flowPaperScreenStyle">
+              <div v-for="el in flowCard.cfg.elements" :key="el.id"
+                class="flow-design-element"
+                :style="flowElementStyle(el)"
+                v-html="flowElementHtml(el)">
+              </div>
+            </div>
+          </div>
+          <el-checkbox v-if="!flowCard.existing" v-model="flowCard.verified" style="margin-top:12px">已人工核对客户订单、颜色规格、加工要求及已锁定白胚批次，确认无误</el-checkbox>
+          <template #footer>
+            <el-button @click="flowCard.templateShow=true">编辑模板</el-button>
+            <el-button @click="flowCard.show=false">取消</el-button>
+            <el-button v-if="flowCard.existing" type="primary" @click="printProductionFlow">重新打印流转卡</el-button>
+            <el-button v-else type="primary" :disabled="!flowCard.verified" :loading="prodCardSaving" @click="confirmScheduleAndPrint">确认并打印流转卡</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="flowCard.templateShow" title="生产流转卡模板设计器" width="min(1320px, 98vw)" top="1vh"
+          append-to-body :close-on-click-modal="false" class="flow-designer-dialog">
+          <div class="flow-designer-shell">
+            <div class="flow-designer-toolbar">
+              <span class="flow-designer-label">纸张大小</span>
+              <el-radio-group v-model="flowCard.cfg.orientation" size="small">
+                <el-radio-button label="portrait">A4 纵向</el-radio-button>
+                <el-radio-button label="landscape">A4 横向</el-radio-button>
+                <el-radio-button label="custom">自定义</el-radio-button>
+              </el-radio-group>
+              <template v-if="flowCard.cfg.orientation==='custom'">
+                <el-input-number v-model="flowCard.cfg.paperWidthMm" :min="50" :max="1000" :precision="1" :controls="false" size="small" style="width:90px"></el-input-number>
+                <span class="grey-subtle">×</span>
+                <el-input-number v-model="flowCard.cfg.paperHeightMm" :min="50" :max="1000" :precision="1" :controls="false" size="small" style="width:90px"></el-input-number>
+                <span class="grey-subtle">mm</span>
+              </template>
+              <div class="flow-designer-spacer"></div>
+            </div>
+            <div class="flow-designer-grid">
+              <aside class="flow-designer-palette">
+                <h4>添加元素</h4>
+                <el-button @click="addFlowTextElement"><el-icon><DocumentAdd/></el-icon>&nbsp;文本</el-button>
+                <div class="flow-field-title">数据字段</div>
+                <el-button v-for="field in flowFieldOptions" :key="field.token" size="small" text @click="addFlowFieldElement(field)">
+                  {{ field.label }}
+                </el-button>
+              </aside>
+              <main class="flow-designer-canvas">
+                <div class="flow-design-stage">
+                  <div class="flow-ruler-corner">mm</div>
+                  <div class="flow-ruler flow-ruler-horizontal" :style="{ width: flowDesignerPaperStyle.width }">
+                    <div v-for="mark in flowHorizontalRulerMarks" :key="mark.mm"
+                      class="flow-ruler-hmark" :class="{ major: mark.major }" :style="{ left: mark.left + '%' }">
+                      <span v-if="mark.major">{{ mark.mm }}</span>
+                    </div>
+                  </div>
+                  <div class="flow-ruler flow-ruler-vertical" :style="{ height: flowDesignerPaperStyle.height }">
+                    <div v-for="mark in flowRulerMarks" :key="mark.mm"
+                      class="flow-ruler-mark" :class="{ major: mark.major }" :style="{ top: mark.top + '%' }">
+                      <span v-if="mark.major">{{ mark.mm }}</span>
+                    </div>
+                  </div>
+                  <div class="flow-design-paper" :class="{ 'flow-landscape': flowCard.cfg.orientation==='landscape' }"
+                    :style="flowDesignerPaperStyle" @mousedown.self="flowCard.selectedElementId=''">
+                    <div v-if="flowCard.showGuides" class="flow-guide-line flow-guide-v" :style="{ left: flowCard.guideX + '%' }">
+                      <span>{{ (flowCard.guideX / 100 * flowPaperDimensions.width).toFixed(1) }} mm</span>
+                    </div>
+                    <div v-if="flowCard.showGuides" class="flow-guide-line flow-guide-h" :style="{ top: flowCard.guideY + '%' }">
+                      <span>{{ (flowCard.guideY / 100 * flowPaperDimensions.height).toFixed(1) }} mm</span>
+                    </div>
+                    <div v-for="el in flowCard.cfg.elements" :key="el.id"
+                      class="flow-design-element"
+                      :class="{ selected: flowCard.selectedElementId===el.id }"
+                      :style="flowElementStyle(el)"
+                      @mousedown.prevent="startFlowElementDrag($event, el)"
+                      @click.stop="flowCard.selectedElementId=el.id">
+                      <div v-html="flowElementHtml(el)" style="pointer-events:none"></div>
+                      <span v-if="flowCard.selectedElementId===el.id" class="flow-resize-handle"
+                        @mousedown.stop.prevent="startFlowElementResize($event, el)"></span>
+                    </div>
+                  </div>
+                </div>
+              </main>
+              <aside class="flow-designer-inspector">
+                <template v-if="selectedFlowElement">
+                  <h4>元素属性</h4>
+                  <el-form label-position="top" size="small">
+                    <el-form-item v-if="selectedFlowElement.type==='text'" label="文字 / 字段">
+                      <el-input v-model="selectedFlowElement.content" type="textarea" :rows="4"></el-input>
+                    </el-form-item>
+                    <el-form-item v-if="selectedFlowElement.type==='info'" label="基本信息">
+                      <el-switch v-model="selectedFlowElement.showPrice" active-text="显示单价和包缸费"></el-switch>
+                    </el-form-item>
+                    <div class="flow-property-pair">
+                      <el-form-item label="X %"><el-input-number v-model="selectedFlowElement.x" :min="0" :max="99" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                      <el-form-item label="Y %"><el-input-number v-model="selectedFlowElement.y" :min="0" :max="99" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                    </div>
+                    <div class="flow-property-pair">
+                      <el-form-item label="宽 %"><el-input-number v-model="selectedFlowElement.w" :min="3" :max="100" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                      <el-form-item label="高 %"><el-input-number v-model="selectedFlowElement.h" :min="2" :max="100" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                    </div>
+                    <el-form-item label="字号 px"><el-input-number v-model="selectedFlowElement.fontSize" :min="7" :max="48" :controls="false"></el-input-number></el-form-item>
+                    <el-form-item label="样式">
+                      <el-switch v-model="selectedFlowElement.bold" active-text="加粗"></el-switch>
+                    </el-form-item>
+                    <el-form-item label="对齐">
+                      <el-radio-group v-model="selectedFlowElement.align">
+                        <el-radio-button label="left">左</el-radio-button>
+                        <el-radio-button label="center">中</el-radio-button>
+                        <el-radio-button label="right">右</el-radio-button>
+                      </el-radio-group>
+                    </el-form-item>
+                    <el-button type="danger" plain style="width:100%" @click="deleteFlowElement">删除该元素</el-button>
+                  </el-form>
+                </template>
+                <div v-else class="flow-inspector-empty"><el-icon><Pointer/></el-icon></div>
+              </aside>
+            </div>
+          </div>
+          <template #footer>
+            <el-button @click="resetFlowTemplate">恢复默认</el-button>
+            <el-button @click="flowCard.templateShow=false">取消</el-button>
+            <el-button type="primary" @click="saveFlowTemplate">保存模板</el-button>
+          </template>
+        </el-dialog>

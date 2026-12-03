@@ -1,0 +1,117 @@
+        <!-- 白胚入库对话框 -->
+        <el-dialog v-model="regDlg.show" title="白胚进厂登记" width="480px">
+          <el-form :model="regDlg.form" label-width="95px">
+            <el-form-item label="入库类型" required>
+              <el-select v-model="regDlg.form.InType" style="width:100%">
+                <el-option v-for="t in greyInTypes" :key="t" :label="t" :value="t"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="进仓仓库" required>
+              <el-select v-model="regDlg.form.Warehouse" style="width:100%">
+                <el-option v-for="w in warehouses" :key="w.Name" :label="w.Name + '（容量 ' + w.Capacity + ' 批）'" :value="w.Name"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="库位">
+              <el-input v-model="regDlg.form.Location" maxlength="20" clearable placeholder="如：A区-03 / 12号货架（可留空）"></el-input>
+            </el-form-item>
+            <el-form-item label="客户" required>
+              <div style="display:flex;gap:8px;width:100%;flex-wrap:wrap">
+                <el-select v-model="regDlg.form.Customer" filterable :filter-method="filterCust" placeholder="搜索客户（支持简拼：yygyl）" style="flex:1">
+                  <el-option v-for="c in custOptions" :key="c.Id" :label="c.Name" :value="c.Name">
+                    <span>{{ c.Name }}</span>
+                    <span style="float:right;color:#94a3b8;font-size:12px">{{ c.Type }}</span>
+                  </el-option>
+                </el-select>
+                <el-button @click="openNewCustomer(true)">新增客户</el-button>
+              </div>
+            </el-form-item>
+            <el-form-item label="物料来源"><el-input v-model="regDlg.form.Origin" placeholder="织厂 / 供应商名称（可留空）"></el-input></el-form-item>
+            <el-row :gutter="12">
+              <el-col :span="12"><el-form-item label="送货司机" label-width="95px">
+                <el-select v-model="regDlg.form.Driver" placeholder="选择司机 / 客自带" filterable allow-create default-first-option clearable style="width:100%">
+                  <el-option label="客自带" value="客自带"></el-option>
+                  <el-option v-for="d in driverOptions" :key="d.Id" :value="d.Name" :label="d.Name + (d.Phone ? ' · ' + d.Phone : '')"></el-option>
+                </el-select>
+              </el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="装卸人员" label-width="95px"><el-input v-model="regDlg.form.Unloader" placeholder="如：张三、李四"></el-input></el-form-item></el-col>
+            </el-row>
+            <el-form-item label="布种" required><el-input v-model="regDlg.form.FabricName" placeholder="订单品名，如：全棉针织 180g"></el-input></el-form-item>
+            <el-form-item label="入库匹数" required><el-input-number v-model="regDlg.form.Pieces" :min="1" :controls="false" placeholder="白胚实际匹数" style="width:100%"></el-input-number></el-form-item>
+            <el-row :gutter="12">
+              <el-col :span="12"><el-form-item label="入库米数" label-width="95px"><el-input-number v-model="regDlg.form.Meters" :min="0" :controls="false" placeholder="入库数据" style="width:100%"></el-input-number></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="入库重量" label-width="95px"><el-input-number v-model="regDlg.form.WeightKg" :min="0" :controls="false" placeholder="入库数据" style="width:100%"></el-input-number></el-form-item></el-col>
+            </el-row>
+            <el-form-item label="备注"><el-input v-model="regDlg.form.Remark" type="textarea" :rows="2"></el-input></el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="regDlg.show=false">取消</el-button>
+            <el-button type="primary" :loading="regDlg.saving" @click="submitRegister">保存登记</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="outDlg.show" :title="'白坯出库上机 · ' + (outDlg.batch ? outDlg.batch.BatchNo : '')" width="440px">
+          <el-alert v-if="outDlg.batch" type="info" :closable="false" style="margin-bottom:14px"
+            :title="outDlg.batch.FabricName + ' · ' + outDlg.batch.Meters + ' 米 / ' + outDlg.batch.WeightKg + ' kg · 架子 ' + greyRackNoText(outDlg.batch) + ' · 仓位 ' + greyLocationText(outDlg.batch)" ></el-alert>
+          <el-form label-width="95px">
+            <el-form-item label="出库去向" required>
+              <el-select v-model="outDlg.ToTank" placeholder="选择缸号 / 车间（可输入）" filterable allow-create default-first-option style="width:100%">
+                <el-option v-for="t in tankOptions" :key="t" :label="t" :value="t"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="经办人">
+              <el-select v-model="outDlg.Operator" placeholder="选择经办人" filterable allow-create default-first-option style="width:100%">
+                <el-option v-for="e in employees.filter(x => x.Status==='在职')" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="备注"><el-input v-model="outDlg.Remark" type="textarea" :rows="2"></el-input></el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="outDlg.show=false">取消</el-button>
+            <el-button type="warning" :loading="outDlg.saving" @click="submitOut">确认出库</el-button>
+          </template>
+        </el-dialog>
+
+        <el-drawer v-model="detailDlg.show" :title="'批次追溯 · ' + (detailDlg.batch ? detailDlg.batch.BatchNo : '')" size="430px">
+          <template v-if="detailDlg.batch">
+            <el-descriptions :column="1" border size="small" style="margin-bottom:16px">
+              <el-descriptions-item label="客户/供应商">{{ detailDlg.batch.Customer }}</el-descriptions-item>
+              <el-descriptions-item label="来源">{{ detailDlg.batch.Source }}</el-descriptions-item>
+              <el-descriptions-item label="入库类型">
+                <el-tag size="small" :type="greyInTypeTag(detailDlg.batch.InType)" effect="plain">{{ detailDlg.batch.InType || '正常入库' }}</el-tag>
+              </el-descriptions-item>
+              <el-descriptions-item label="物料来源">{{ detailDlg.batch.Origin || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="送货司机">{{ detailDlg.batch.Driver || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="装卸人员">{{ detailDlg.batch.Unloader || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="业务员">{{ detailDlg.batch.Salesman || '—' }}</el-descriptions-item>
+              <el-descriptions-item label="布种">{{ detailDlg.batch.FabricName }}</el-descriptions-item>
+              <el-descriptions-item label="入库匹数">{{ detailDlg.batch.Pieces || 0 }} 匹</el-descriptions-item>
+              <el-descriptions-item label="入库米数 / 入库重量">{{ detailDlg.batch.Meters }} 米 / {{ detailDlg.batch.WeightKg }} kg</el-descriptions-item>
+              <el-descriptions-item label="架子号">{{ greyRackNoText(detailDlg.batch) }}</el-descriptions-item>
+              <el-descriptions-item label="库位">{{ greyLocationText(detailDlg.batch) }}</el-descriptions-item>
+              <el-descriptions-item label="进仓仓库">{{ detailDlg.batch.Warehouse || '未分配' }}</el-descriptions-item>
+              <el-descriptions-item label="库存状态">{{ displayStatus(detailDlg.batch.Status) }}</el-descriptions-item>
+              <el-descriptions-item label="进厂时间">{{ detailDlg.batch.CreatedAt }}</el-descriptions-item>
+              <el-descriptions-item label="备注" v-if="detailDlg.batch.Remark">{{ detailDlg.batch.Remark }}</el-descriptions-item>
+            </el-descriptions>
+            <template v-if="detailBatchGreyRows.length">
+              <div style="font-weight:600;font-size:13px;margin:0 0 10px">入库单明细</div>
+              <el-table :data="detailBatchGreyRows" size="small" border style="margin-bottom:16px">
+                <el-table-column prop="FabricName" label="布种（订单品名）" min-width="135"></el-table-column>
+                <el-table-column prop="Color" label="坯布颜色" width="90"></el-table-column>
+                <el-table-column prop="PackageCount" label="匹数" width="70" align="right"></el-table-column>
+                <el-table-column prop="Quantity" label="入库数量" width="90" align="right"></el-table-column>
+                <el-table-column prop="RackNo" label="架子号" width="90"></el-table-column>
+                <el-table-column prop="Location" label="仓位" width="80"></el-table-column>
+              </el-table>
+            </template>
+            <div style="font-weight:600;font-size:13px;margin-bottom:10px">操作追溯时间线</div>
+            <el-timeline>
+              <el-timeline-item v-for="(l, i) in detailDlg.logs" :key="i"
+                :timestamp="l.Time + (l.Operator ? ' · ' + l.Operator : '')"
+                :type="l.Action === '作废' ? 'danger' : (l.Action === '出库' ? 'warning' : 'primary')">
+                <b style="font-size:13px">{{ l.Action }}</b>
+                <div class="sub" style="margin-top:2px">{{ l.Detail }}</div>
+              </el-timeline-item>
+            </el-timeline>
+          </template>
+        </el-drawer>

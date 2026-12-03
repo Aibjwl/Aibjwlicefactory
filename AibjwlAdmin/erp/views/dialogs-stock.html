@@ -1,0 +1,113 @@
+        <el-dialog v-model="useDlg.show" :title="useDlg.kind + '登记 · ' + (useDlg.item ? useDlg.item.Name : '')" width="400px">
+          <el-alert v-if="useDlg.item" :type="useDlg.kind === '领用' ? 'warning' : 'success'" :closable="false" style="margin-bottom:14px"
+            :title="(useDlg.item.Spec || '') + ' · 当前库存 ' + useDlg.item.Qty + ' ' + useDlg.item.Unit"></el-alert>
+          <el-form label-width="90px">
+            <el-form-item :label="useDlg.kind === '领用' ? '领用数量' : '入库数量'" required><el-input-number v-model="useDlg.Qty" :min="1" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            <el-form-item :label="useDlg.kind === '领用' ? '用途' : '来源'"><el-input v-model="useDlg.Reason" :placeholder="useDlg.kind === '领用' ? '如：3号染缸维修' : '如：采购到货'"></el-input></el-form-item>
+            <el-form-item :label="useDlg.kind === '领用' ? '领用人' : '经办人'">
+              <el-select v-model="useDlg.Who" placeholder="选择人员" filterable allow-create default-first-option style="width:100%">
+                <el-option v-for="e in employees.filter(x => x.Status==='在职')" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="useDlg.show=false">取消</el-button>
+            <el-button type="primary" @click="submitUse">确认{{ useDlg.kind }}</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="partDoc.show" :title="partDoc.kind === '领用' ? '新建配件出库单' : '新建配件入库单'" width="450px">
+          <el-alert v-if="partDocItem" type="info" :closable="false" style="margin-bottom:14px"
+            :title="'当前库存 ' + partDocItem.Qty + ' ' + partDocItem.Unit + ' · 安全库存 ' + partDocItem.SafeQty + ' ' + partDocItem.Unit"></el-alert>
+          <el-form label-width="90px">
+            <el-form-item label="配件" required>
+              <el-select v-model="partDoc.form.ItemId" filterable placeholder="编号 / 名称 / 规格" style="width:100%">
+                <el-option v-for="p in partsStock" :key="p.Id" :label="p.Code + ' · ' + p.Name + '（库存 ' + p.Qty + ' ' + p.Unit + '）'" :value="p.Id"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="partDoc.kind === '领用' ? '出库数量' : '入库数量'" required>
+              <el-input-number v-model="partDoc.form.Qty" :min="1" :controls="false" style="width:100%"></el-input-number>
+            </el-form-item>
+            <el-form-item :label="partDoc.kind === '领用' ? '用途' : '来源'">
+              <el-input v-model="partDoc.form.Reason" :placeholder="partDoc.kind === '领用' ? '如：3号染缸维修' : '如：备件采购到货'"></el-input>
+            </el-form-item>
+            <el-form-item :label="partDoc.kind === '领用' ? '领用人' : '经办人'">
+              <el-select v-model="partDoc.form.Who" placeholder="选择人员" filterable allow-create default-first-option style="width:100%">
+                <el-option v-for="e in employees.filter(x => x.Status==='在职')" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="partDoc.show=false">取消</el-button>
+            <el-button :type="partDoc.kind === '领用' ? 'warning' : 'primary'" :loading="partDoc.saving" @click="submitPartDoc">确认{{ partDoc.kind }}</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="dyeDoc.show" :title="dyeDoc.kind === '领用' ? '新建染料出库单' : '新建染料入库单'" width="450px">
+          <el-alert v-if="dyeDocItem" type="info" :closable="false" style="margin-bottom:14px"
+            :title="'当前库存 ' + dyeDocItem.Qty + ' ' + dyeDocItem.Unit + ' · 安全库存 ' + dyeDocItem.SafeQty + ' ' + dyeDocItem.Unit"></el-alert>
+          <el-form label-width="90px">
+            <el-form-item label="染化料" required>
+              <el-select v-model="dyeDoc.form.ItemId" filterable placeholder="编码 / 名称 / 规格" style="width:100%">
+                <el-option v-for="d in dyesStock" :key="d.Id" :label="d.Code + ' · ' + d.Name + '（库存 ' + d.Qty + ' ' + d.Unit + '）'" :value="d.Id"></el-option>
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="dyeDoc.kind === '领用' ? '出库数量' : '入库数量'" required>
+              <el-input-number v-model="dyeDoc.form.Qty" :min="0.1" :step="1" :precision="1" :controls="false" style="width:100%"></el-input-number>
+            </el-form-item>
+            <el-form-item :label="dyeDoc.kind === '领用' ? '用途' : '来源'">
+              <el-input v-model="dyeDoc.form.Reason" :placeholder="dyeDoc.kind === '领用' ? '如：T-202 缸前处理' : '如：采购到货 IQC 合格'"></el-input>
+            </el-form-item>
+            <el-form-item :label="dyeDoc.kind === '领用' ? '领用人' : '经办人'">
+              <el-select v-model="dyeDoc.form.Who" placeholder="选择人员" filterable allow-create default-first-option style="width:100%">
+                <el-option v-for="e in employees.filter(x => x.Status==='在职')" :key="e.Id" :label="e.Name + (e.Position ? '（'+e.Position+'）' : '')" :value="e.Name"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="dyeDoc.show=false">取消</el-button>
+            <el-button :type="dyeDoc.kind === '领用' ? 'warning' : 'primary'" :loading="dyeDoc.saving" @click="submitDyeDoc">确认{{ dyeDoc.kind }}</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="stockDlg.show" :title="(stockDlg.editing ? '编辑物料' : (stockDlg.kind === 'dye' ? '原料建档' : '配件建档'))" width="440px">
+          <el-form :model="stockDlg.form" label-width="90px">
+            <el-form-item label="编码"><el-input v-model="stockDlg.form.Code" :disabled="stockDlg.editing" :placeholder="stockDlg.kind === 'dye' ? '留空自动生成，如 DC-0001' : '留空自动生成，如 PJ-0101'"></el-input></el-form-item>
+            <el-form-item label="名称" required><el-input v-model="stockDlg.form.Name"></el-input></el-form-item>
+            <el-form-item v-if="stockDlg.kind === 'dye'" label="类别">
+              <el-radio-group v-model="stockDlg.form.Cat">
+                <el-radio-button label="染料"></el-radio-button><el-radio-button label="助剂"></el-radio-button><el-radio-button label="化工"></el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="规格"><el-input v-model="stockDlg.form.Spec" placeholder="如：25kg/袋"></el-input></el-form-item>
+            <el-form-item v-if="stockDlg.kind === 'part'" label="适用设备"><el-input v-model="stockDlg.form.Device" placeholder="如：高温染色机 / 通用"></el-input></el-form-item>
+            <el-form-item label="单位"><el-input v-model="stockDlg.form.Unit" style="width:120px"></el-input></el-form-item>
+            <template v-if="!stockDlg.editing">
+              <el-form-item label="期初库存"><el-input-number v-model="stockDlg.form.Qty" :min="0" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            </template>
+            <el-form-item label="安全库存"><el-input-number v-model="stockDlg.form.SafeQty" :min="0" :controls="false" style="width:100%"></el-input-number></el-form-item>
+            <el-form-item label="单价(元)"><el-input-number v-model="stockDlg.form.Price" :min="0" :precision="2" :controls="false" style="width:100%"></el-input-number></el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="stockDlg.show=false">取消</el-button>
+            <el-button type="primary" :loading="stockDlg.saving" @click="submitStock">保存</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="stockMovesDlg.show" :title="'出入库流水 · ' + (stockMovesDlg.item ? stockMovesDlg.item.Name : '')" width="560px">
+          <el-table :data="stockMovesDlg.moves" size="small" border max-height="380">
+            <el-table-column label="类型" width="80">
+              <template #default="{row}"><el-tag size="small" :type="row.Kind==='入库' ? 'success' : 'warning'" effect="plain">{{ row.Kind }}</el-tag></template>
+            </el-table-column>
+            <el-table-column prop="Qty" label="数量" width="90" align="right"></el-table-column>
+            <el-table-column prop="Reason" label="用途 / 来源" min-width="150">
+              <template #default="{row}">{{ row.Reason || '—' }}</template>
+            </el-table-column>
+            <el-table-column prop="Operator" label="经办" width="90"></el-table-column>
+            <el-table-column prop="CreatedAt" label="时间" width="140"></el-table-column>
+            <template #empty><div style="padding:20px;color:#999">暂无流水记录</div></template>
+          </el-table>
+          <template #footer>
+            <el-button @click="stockMovesDlg.show=false">关闭</el-button>
+          </template>
+        </el-dialog>

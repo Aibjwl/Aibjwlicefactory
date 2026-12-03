@@ -1,0 +1,19 @@
+  <!-- 锁屏 -->
+  <div class="lockscreen" v-if="locked && user" @keydown.enter="unlock">
+    <div class="win-controls lock-win">
+      <div class="win-btn" title="最小化" @click="winMin"><el-icon><minus></minus></el-icon></div>
+      <div class="win-btn" title="最大化" @click="winMax"><el-icon><fullscreen></fullscreen></el-icon></div>
+      <div class="win-btn close" title="关闭" @click="winClose"><el-icon><close></close></el-icon></div>
+    </div>
+    <div class="lock-clock">{{ lockClock }}</div>
+    <div class="lock-date">{{ lockDate }}</div>
+    <div class="lock-card">
+      <el-avatar :size="52" style="background:var(--primary);font-size:20px">{{ (user && user.name || '用')[0] }}</el-avatar>
+      <div class="lock-name">{{ user && user.name }}（{{ user && user.role }}）</div>
+      <div class="lock-tip">屏幕已锁定，请输入密码解锁</div>
+      <el-input ref="lockInput" v-model="lockPwd" type="password" placeholder="请输入登录密码" size="large" style="width:260px" show-password @keyup.enter="unlock"></el-input>
+      <div class="lock-err">{{ lockError }}</div>
+      <el-button type="primary" size="large" style="width:260px;margin-top:12px" :loading="lockLoading" @click="unlock">解 锁</el-button>
+      <el-button text style="width:260px;margin-top:4px;color:#94a3b8" @click="doLogout(true)">退出登录</el-button>
+    </div>
+  </div>

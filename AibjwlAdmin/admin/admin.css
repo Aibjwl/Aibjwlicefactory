@@ -1,0 +1,108 @@
+  
+  :root { --primary:#2563eb; --bg:#f4f6fa; --card:#fff; --border:#e5e9f2; --text:#1f2937; --text-sub:#6b7280; --sidebar:#111827; }
+  html, body { height: 100%; }
+  body { font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+  #app { height: 100%; }
+  /* ---------- 登录（与客户端同款） ---------- */
+  .login-wrap { position: fixed; inset: 0; background: linear-gradient(135deg, #1e1b4b 0%, #312e81 45%, #1d4ed8 100%); display: flex; align-items: center; justify-content: center; z-index: 999; }
+  .login-wrap::before { content: ""; position: absolute; width: 520px; height: 520px; border-radius: 50%; background: radial-gradient(circle, rgba(139,92,246,.35), transparent 70%); top: -140px; right: -80px; }
+  .login-wrap::after { content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(6,182,212,.28), transparent 70%); bottom: -120px; left: -60px; }
+  .login-card { position: relative; width: 860px; background: #fff; border-radius: 18px; overflow: hidden; display: flex; box-shadow: 0 30px 80px rgba(0,0,0,.4); -webkit-app-region: drag; }
+  .login-form .el-input, .login-form .el-button, .login-form .win-controls, .login-form .el-alert { -webkit-app-region: no-drag; }
+  .login-brand { width: 46%; background: linear-gradient(160deg,rgba(23,22,58,.72) 0%,rgba(30,27,75,.55) 45%,rgba(29,78,216,.5) 100%),url('/assets/img/factory-bg.jpg') center/cover no-repeat #312e81; color: #fff; padding: 44px 36px; display: flex; flex-direction: column; }
+  .login-logo { width: 56px; height: 56px; margin-bottom: 18px; }
+  .login-logo img { width: 100%; height: 100%; object-fit: contain; }
+  .login-brand h1 { font-size: 26px; letter-spacing: 1px; }
+  .login-brand .slogan { font-size: 13px; opacity: .85; margin-top: 6px; }
+  .login-feats { margin-top: auto; list-style: none; }
+  .login-feats li { font-size: 13px; padding: 7px 0; opacity: .92; display: flex; align-items: center; gap: 8px; }
+  .login-feats li::before { content: "✓"; font-weight: 700; color: #a5b4fc; }
+  .login-form { flex: 1; padding: 48px 46px; display: flex; flex-direction: column; justify-content: center; position: relative; }
+  .login-form h2 { font-size: 20px; margin-bottom: 6px; }
+  .login-form .sub { margin-bottom: 26px; color: var(--text-sub); font-size: 12px; }
+  .login-tip { margin-top: 18px; font-size: 12px; color: #94a3b8; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 8px; padding: 8px 12px; }
+  /* ---------- 布局（与客户端同款） ---------- */
+  .layout { display: flex; height: 100vh; overflow: hidden; }
+  .sidebar { width: 210px; background: linear-gradient(180deg,rgba(11,16,32,.84) 0%,rgba(11,16,32,.9) 100%),url('/assets/img/factory-bg.jpg') center/cover no-repeat #0b1020; color: #cbd5e1; display: flex; flex-direction: column; flex-shrink: 0; }
+  .logo { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid #1f2937; flex-shrink: 0; }
+  .logo-mark { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .logo-mark img { width: 100%; height: 100%; object-fit: contain; }
+  .logo-name { color: #fff; font-size: 15px; font-weight: 600; }
+  .logo-sub { font-size: 10px; color: #64748b; }
+  .menu { flex: 1; padding: 8px 0; overflow-y: auto; }
+  .menu-group { padding: 13px 16px 5px; font-size: 11px; color: #64748b; letter-spacing: 1px; }
+  .menu-item { display: flex; align-items: center; gap: 9px; padding: 8px 16px; cursor: pointer; color: #94a3b8; border-left: 3px solid transparent; transition: .15s; font-size: 13px; }
+  .menu-item:hover { background: #1f2937; color: #e2e8f0; }
+  .menu-item.active { background: linear-gradient(90deg,rgba(139,92,246,.3),transparent); color: #fff; border-left-color: #8b5cf6; }
+  .menu-item .el-icon { font-size: 15px; }
+  .sidebar-foot { padding: 11px 16px; border-top: 1px solid #1f2937; font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 6px #22c55e; flex-shrink: 0; }
+  .dot.bad { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { height: 56px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 18px; gap: 14px; flex-shrink: 0; }
+  .crumb { font-size: 14px; font-weight: 600; }
+  .crumb small { color: var(--text-sub); font-weight: 400; margin-left: 6px; }
+  .header-right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+  .hicon { font-size: 17px; color: #6b7280; cursor: pointer; }
+  .hicon:hover { color: var(--primary); }
+  .user { display: flex; align-items: center; gap: 8px; }
+  .user .sub { color: var(--text-sub); font-size: 12px; margin-top: 2px; }
+  /* ---------- 无边框窗口（桌面版） ---------- */
+  .win-controls { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; margin-left: 10px; }
+  .win-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #6b7280; border-radius: 7px; font-size: 15px; user-select: none; }
+  .win-btn:hover { background: #f1f5f9; color: #1f2937; }
+  .win-btn.close:hover { background: #ef4444; color: #fff; }
+  .win-controls.login-float { position: absolute; top: 10px; right: 12px; z-index: 1001; }
+  .win-controls.login-float .win-btn { color: #94a3b8; }
+  .win-controls.login-float .win-btn:hover { background: #f1f5f9; color: #1f2937; }
+  .win-controls.login-float .win-btn.close:hover { background: #ef4444; color: #fff; }
+  html:has(> body.desktop), body.desktop { background: transparent; }
+  body.desktop .login-wrap { background: transparent; }
+  body.desktop .login-wrap::before, body.desktop .login-wrap::after { display: none; }
+  body.desktop .login-card { box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
+  body.desktop .layout { background: var(--bg); border-radius: 10px; overflow: hidden; }
+  body.desktop .topbar { -webkit-app-region: drag; }
+  body.desktop .topbar .header-right, body.desktop .topbar .win-controls { -webkit-app-region: no-drag; }
+  .content { flex: 1; overflow-y: auto; padding: 14px 18px 26px; }
+  .content::-webkit-scrollbar { width: 6px; } .content::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  /* ---------- 卡片 ---------- */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 15px; }
+  .card-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
+  .card-h h3 { font-size: 14px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 7px; }
+  .card-h .hint { font-size: 12px; color: #94a3b8; font-weight: 400; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; position: relative; overflow: hidden; }
+  .stat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+  .stat.green::before { background: #22c55e; }
+  .stat.red::before { background: #ef4444; }
+  .stat.blue::before { background: #2563eb; }
+  .stat.purple::before { background: #8b5cf6; }
+  .stat .lbl { font-size: 12px; color: var(--text-sub); display: flex; align-items: center; gap: 6px; }
+  .stat .lbl .el-icon { font-size: 14px; color: #94a3b8; }
+  .stat .val { font-size: 23px; font-weight: 700; margin: 5px 0 2px; line-height: 1.15; font-family: "DIN Alternate", Consolas, sans-serif; letter-spacing: .5px; }
+  .stat .val small { font-size: 12px; font-weight: 400; color: var(--text-sub); }
+  .stat .ext { font-size: 11px; color: #94a3b8; margin-top: 4px; word-break: break-all; }
+  .ok { color: #16a34a; } .bad { color: #dc2626; } .blue { color: #2563eb; }
+  .kvs { display: grid; grid-template-columns: 108px 1fr; row-gap: 9px; font-size: 13px; align-items: center; }
+  .kvs .k { color: #94a3b8; display: flex; align-items: center; gap: 6px; }
+  .kvs .k::before { content: ""; width: 3px; height: 3px; border-radius: 50%; background: #cbd5e1; flex-shrink: 0; }
+  .kvs .v { color: #1e293b; word-break: break-all; display: flex; align-items: center; gap: 8px; }
+  .code { font-family: Consolas, Menlo, monospace; background: #f1f5f9; padding: 2px 7px; border-radius: 4px; font-size: 12px; border: 1px solid #e8eef5; }
+  a { color: #2563eb; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; border-radius: 999px; padding: 2px 10px; font-weight: 500; }
+  .badge.ok { color: #15803d; background: #f0fdf4; border: 1px solid #bbf7d0; }
+  .badge.bad { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
+  .badge.info { color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; }
+  .badge .bdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  /* 内存环形图（CSS conic） */
+  .ring-box { display: flex; align-items: center; gap: 16px; }
+  .ring { width: 92px; height: 92px; border-radius: 50%; background: conic-gradient(var(--ring-color, #2563eb) calc(var(--pct) * 1%), #eef2f8 0); display: flex; align-items: center; justify-content: center; flex-shrink: 0; position: relative; }
+  .ring::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--card); }
+  .ring .ring-txt { position: relative; text-align: center; }
+  .ring .ring-txt b { display: block; font-size: 17px; font-family: Consolas, sans-serif; }
+  .ring .ring-txt span { display: block; font-size: 10px; color: #94a3b8; margin-top: 1px; }
+  .ring-legend { font-size: 12px; color: var(--text-sub); line-height: 2.1; }
+  .ring-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .muted { color: #94a3b8; }
+  .ddns-log { min-height: 120px; max-height: 260px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; color: #cbd5e1; font: 12px/1.7 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }

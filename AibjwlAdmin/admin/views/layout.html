@@ -1,0 +1,56 @@
+  <!-- ============ 主界面：仅首页（服务器信息） ============ -->
+  <div v-else class="layout">
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-mark"><img src="assets/img/logo.png" alt="logo"></div>
+        <div><div class="logo-name">智染云 ERP</div><div class="logo-sub">服务端管理后台</div></div>
+      </div>
+      <nav class="menu">
+        <div class="menu-group">运行监控</div>
+        <div class="menu-item" :class="{active: page==='home'}" @click="page='home'"><el-icon><Odometer/></el-icon>服务器信息</div>
+        <div class="menu-item" :class="{active: page==='camera'}" @click="page='camera'"><el-icon><VideoCamera/></el-icon>摄像头信息</div>
+        <div class="menu-group">系统配置</div>
+        <div class="menu-item" :class="{active: page==='syscfg'}" @click="page='syscfg'"><el-icon><Setting/></el-icon>系统信息</div>
+        <div class="menu-item" :class="{active: page==='ddns'}" @click="page='ddns'"><el-icon><Connection/></el-icon>DDNS 配置</div>
+        <div class="menu-group">授权管理</div>
+        <div class="menu-item" :class="{active: page==='license'}" @click="page='license'"><el-icon><Key/></el-icon>序列号管理</div>
+        <div class="menu-item" :class="{active: page==='terminal'}" @click="page='terminal'"><el-icon><Monitor/></el-icon>流程卡终端</div>
+        <div class="menu-group">考勤管理</div>
+        <div class="menu-item" :class="{active: page==='attdev'}" @click="page='attdev'"><el-icon><Calendar/></el-icon>考勤设备</div>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="dot" :class="{bad: !ov.db.ok}"></span>
+        <span>服务运行中 :{{ ov.service.port || '—' }} · 数据库{{ ov.db.ok ? '已连接' : '未连接' }}</span>
+      </div>
+    </aside>
+
+    <div class="main">
+      <div class="topbar">
+        <div class="crumb">{{ crumbTitle }}<small>{{ crumbSub }}</small><el-tag v-if="user" size="small" effect="plain" style="margin-left:8px">{{ user.role }} · {{ user.name }}</el-tag></div>
+        <div class="header-right">
+          <el-icon class="hicon" title="刷新数据" @click="refreshAll"><Refresh/></el-icon>
+          <div class="user">
+            <el-dropdown trigger="hover" @command="userMenu">
+              <div style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                <el-avatar :size="30" style="background:#2563eb">{{ user ? (user.name || '用')[0] : '用' }}</el-avatar>
+                <div><div style="font-size:13px">{{ user ? user.name : '' }}</div><div class="sub">{{ user ? user.role : '' }}</div></div>
+                <el-icon style="color:#94a3b8;font-size:12px"><ArrowDown/></el-icon>
+              </div>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="refresh"><el-icon><Refresh/></el-icon>刷新数据</el-dropdown-item>
+                  <el-dropdown-item command="browser"><el-icon><Monitor/></el-icon>在浏览器打开（网页端）</el-dropdown-item>
+                  <el-dropdown-item command="logout" divided><el-icon><SwitchButton/></el-icon>退出登录</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+          <div v-if="isDesktop" class="win-controls">
+            <div class="win-btn" title="最小化" @click="winMin"><el-icon><Minus/></el-icon></div>
+            <div class="win-btn" title="最大化" @click="winMax"><el-icon><FullScreen/></el-icon></div>
+            <div class="win-btn close" title="关闭" @click="winClose"><el-icon><Close/></el-icon></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">

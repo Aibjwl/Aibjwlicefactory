@@ -1,0 +1,181 @@
+  <div class="layout" v-if="user">
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-mark"><img src="assets/img/logo.png" alt="logo"></div>
+        <div><div class="logo-name">智染云 ERP</div><div class="logo-sub">印染数字化管理平台</div></div>
+      </div>
+      <nav class="menu">
+        <div class="menu-group">总览</div>
+        <div class="menu-item" :class="{active:page==='dashboard'}" @click="page='dashboard'"><el-icon><DataBoard/></el-icon>主页</div>
+        <div v-if="can('monitor')" class="menu-item" :class="{active:page==='monitor'}" @click="page='monitor'"><el-icon><VideoCamera/></el-icon>视频监控</div>
+        <template v-if="canAny(['greystock','fgstock','parts','dyes'])">
+          <div class="menu-group">仓储管理</div>
+          <div v-if="can('greystock')" class="menu-item" :class="{active: ['greystock','greyIn','greyOut','greyQuery'].includes(page)}" @click="greyMenuOpen = !greyMenuOpen"><el-icon><Box/></el-icon>白胚仓库<span class="menu-arrow" :style="{transform: greyMenuOpen ? 'rotate(90deg)' : 'rotate(0)'}">▶</span></div>
+          <div v-if="can('greystock')" v-show="greyMenuOpen" class="menu-sub">
+            <div class="menu-item" :class="{active:page==='greyIn'}" @click="page='greyIn'">白胚入库</div>
+            <div class="menu-item" :class="{active:page==='greyQuery'}" @click="page='greyQuery'">白胚综合查询</div>
+          </div>
+          <div v-if="can('fgstock')" class="menu-item" :class="{active: ['fgstock','fgCode','fgIn'].includes(page)}" @click="fgMenuOpen = !fgMenuOpen"><el-icon><Goods/></el-icon>成品仓库<span class="menu-arrow" :style="{transform: fgMenuOpen ? 'rotate(90deg)' : 'rotate(0)'}">▶</span></div>
+          <div v-if="can('fgstock')" v-show="fgMenuOpen" class="menu-sub">
+            <div class="menu-item" :class="{active:page==='fgIn'}" @click="page='fgIn'">成品入库单</div>
+            <div class="menu-item" :class="{active:page==='fgCode'}" @click="page='fgCode'">成品细码单</div>
+            <div class="menu-item" :class="{active:page==='fgstock'}" @click="page='fgstock'">成品综合查询</div>
+          </div>
+          <div v-if="can('parts')" class="menu-item" :class="{active: ['parts','partsCode','partsIn','partsOut','partsQuery'].includes(page)}" @click="partsMenuOpen = !partsMenuOpen"><el-icon><SetUp/></el-icon>配件仓库<span class="menu-arrow" :style="{transform: partsMenuOpen ? 'rotate(90deg)' : 'rotate(0)'}">▶</span></div>
+          <div v-if="can('parts')" v-show="partsMenuOpen" class="menu-sub">
+            <div class="menu-item" :class="{active:page==='partsCode'}" @click="page='partsCode'">配件编码</div>
+            <div class="menu-item" :class="{active:page==='partsIn'}" @click="page='partsIn'">配件入库单</div>
+            <div class="menu-item" :class="{active:page==='partsOut'}" @click="page='partsOut'">配件出库单</div>
+            <div class="menu-item" :class="{active:page==='partsQuery'}" @click="page='partsQuery'">配件出库查询</div>
+          </div>
+          <div v-if="can('dyes')" class="menu-item" :class="{active: ['dyes','dyesCode','dyesIn','dyesOut'].includes(page)}" @click="dyesMenuOpen = !dyesMenuOpen"><el-icon><Sugar/></el-icon>染料仓库<span class="menu-arrow" :style="{transform: dyesMenuOpen ? 'rotate(90deg)' : 'rotate(0)'}">▶</span></div>
+          <div v-if="can('dyes')" v-show="dyesMenuOpen" class="menu-sub">
+            <div class="menu-item" :class="{active:page==='dyesCode'}" @click="page='dyesCode'">染料编码</div>
+            <div class="menu-item" :class="{active:page==='dyesIn'}" @click="page='dyesIn'">染料入库</div>
+            <div class="menu-item" :class="{active:page==='dyesOut'}" @click="page='dyesOut'">染料出库</div>
+          </div>
+        </template>
+        <template v-if="can('production')">
+          <div class="menu-group">生产管理</div>
+          <div class="menu-item" :class="{active:page==='prodOrders'}" @click="page='prodOrders'"><el-icon><Tickets/></el-icon>登记订单</div>
+          <div class="menu-item" :class="{active:page==='prodCardQuery'}" @click="page='prodCardQuery'"><el-icon><Search/></el-icon>订单白胚查询</div>
+          <div class="menu-item" :class="{active:page==='prodWork'}" @click="page='prodWork'"><el-icon><Histogram/></el-icon>工序登记</div>
+        </template>
+        <template v-if="canAny(['customers','purchase','settlement'])">
+          <div class="menu-group">购销结算</div>
+          <div v-if="can('customers')" class="menu-item" :class="{active:page==='customers'}" @click="page='customers'"><el-icon><OfficeBuilding/></el-icon>客户管理</div>
+          <div v-if="can('purchase')" class="menu-item" :class="{active:page==='purchase'}" @click="page='purchase'"><el-icon><ShoppingCart/></el-icon>染化料采购</div>
+          <div v-if="can('settlement')" class="menu-item" :class="{active:page==='settlement'}" @click="page='settlement'"><el-icon><Money/></el-icon>加工费结算</div>
+        </template>
+        <template v-if="can('hr')">
+          <div class="menu-group">人事行政</div>
+          <div class="menu-item" :class="{active:page==='hr' && hrView==='main'}" @click="page='hr'; hrView='main'"><el-icon><user></user></el-icon>员工管理</div>
+          <div class="menu-item" :class="{active:page==='hr' && hrView==='attend'}" @click="openAttendance()"><el-icon><alarmclock></alarmclock></el-icon>考勤管理</div>
+          <div class="menu-item" :class="{active:page==='hr' && hrView==='attgroup'}" @click="openAttGroups()"><el-icon><clock></clock></el-icon>考勤组管理</div>
+          <div class="menu-item" :class="{active:page==='hr' && hrView==='salary'}" @click="openSalary()"><el-icon><money></money></el-icon>薪资管理</div>
+          <div class="menu-item" :class="{active:page==='hr' && hrView==='roles'}" @click="openHrRoles()"><el-icon><medal></medal></el-icon>角色管理</div>
+        </template>
+      </nav>
+      <div class="sidebar-foot"><span class="dot"></span>系统已运行 · 数据实时同步</div>
+    </aside>
+
+    <div class="main">
+      <header class="header">
+        <div class="crumb">{{ pageTitle }}<small>{{ syscfg.factory || '染色一厂' }}</small><el-tag v-if="user" size="small" effect="plain" style="margin-left:8px">{{ user.role }} · {{ user.name }}</el-tag></div>
+        <div class="header-right">
+          <el-popover v-model:visible="globalSearchVisible" placement="bottom-end" :width="420" trigger="click" popper-class="global-search-pop">
+            <template #reference>
+              <el-icon class="hicon" style="cursor:pointer" title="全局搜索"><Search/></el-icon>
+            </template>
+            <div class="global-search-panel">
+              <el-input v-model="globalSearchKw" placeholder="搜索功能、订单、客户或批次" clearable :prefix-icon="Search" @keyup.enter="openFirstGlobalSearch"></el-input>
+              <div v-if="globalSearchKw.trim() && globalSearchResults.length" class="global-search-results">
+                <button v-for="item in globalSearchResults" :key="item.key" class="global-search-item" @click="openGlobalSearchResult(item)">
+                  <span class="global-search-kind">{{ item.kind }}</span>
+                  <span class="global-search-copy"><b>{{ item.title }}</b><small>{{ item.detail }}</small></span>
+                </button>
+              </div>
+              <div v-else-if="globalSearchKw.trim()" class="global-search-empty">没有匹配结果</div>
+            </div>
+          </el-popover>
+          <el-icon class="hicon global-refresh" :class="{pending: globalRefreshPending}"
+            :title="globalRefreshLoading ? '正在刷新全局…' : '刷新全局'" @click.stop="refreshGlobal">
+            <Refresh/>
+          </el-icon>
+          <el-popover placement="bottom-end" :width="210" trigger="hover" :show-after="150">
+            <template #reference>
+              <el-icon class="hicon" style="cursor:pointer" title="皮肤管理"><brush></brush></el-icon>
+            </template>
+            <div class="np-head"><span class="np-title">皮肤管理</span></div>
+            <div class="skin-opt" :class="{active: skin==='dark'}" @click="setSkin('dark')">
+              <span class="skin-swatch skin-dark-sw"></span>
+              <div><div style="font-size:13px;font-weight:600">夜 · 深色界面</div><div style="font-size:11px;color:#94a3b8">深色数据工作台</div></div>
+            </div>
+            <div class="skin-opt" :class="{active: skin==='light'}" @click="setSkin('light')">
+              <span class="skin-swatch skin-light-sw"></span>
+              <div><div style="font-size:13px;font-weight:600">日 · 冰蓝云白</div><div style="font-size:11px;color:#94a3b8">logo 冰蓝与低眩光浅底</div></div>
+            </div>
+            <div class="skin-opt" :class="{active: skin==='orange'}" @click="setSkin('orange')">
+              <span class="skin-swatch skin-orange-sw"></span>
+              <div><div style="font-size:13px;font-weight:600">日 · 活力橙白</div><div style="font-size:11px;color:#94a3b8">暖白底与活力橙</div></div>
+            </div>
+          </el-popover>
+          <el-popover placement="bottom-end" :width="340" trigger="hover" :show-after="150" popper-class="notice-pop" @show="openNoticePanel">
+            <template #reference>
+              <el-badge :value="unreadNotices" :hidden="!unreadNotices" :max="99" :offset="[-4,4]">
+                <el-icon class="hicon" style="cursor:pointer"><bell></bell></el-icon>
+              </el-badge>
+            </template>
+            <div class="np-head">
+              <span class="np-title">通知</span>
+              <span class="np-clear" @click="readAllNotices" v-if="unreadNotices">全部已读</span>
+            </div>
+            <div class="np-body">
+              <div class="np-item" v-for="n in notices" :key="n.id" :class="{unread: !readNotices.includes(n.id)}" @click="clickNotice(n)">
+                <span class="np-tag" :class="'t-' + n.kind">{{ n.type }}</span>
+                <div class="np-main">
+                  <div class="np-text">{{ n.text }}</div>
+                  <div class="np-time">{{ n.time || '刚刚' }}</div>
+                </div>
+                <span class="np-dot" v-if="!readNotices.includes(n.id)"></span>
+              </div>
+              <div class="np-empty" v-if="!notices.length">暂无通知</div>
+            </div>
+          </el-popover>
+          <el-popover placement="bottom-end" :width="360" trigger="hover" :show-after="150" popper-class="notice-pop" @show="openMsgPanel">
+            <template #reference>
+              <el-badge :value="unreadMsgs" :hidden="!unreadMsgs" :max="99" :offset="[-4,4]">
+                <el-icon class="hicon" style="cursor:pointer"><chatdotround></chatdotround></el-icon>
+              </el-badge>
+            </template>
+            <div class="np-head">
+              <span class="np-title">操作动态</span>
+              <span class="np-clear" @click="markMsgsRead" v-if="unreadMsgs">全部已读</span>
+            </div>
+            <div class="np-body">
+              <div class="np-item msg" v-for="m in logs" :key="m.Id" :class="{unread: m.Id > lastMsgId}">
+                <span class="np-tag t-op">{{ m.Action }}</span>
+                <div class="np-main">
+                  <div class="np-text">{{ m.BatchNo ? '【' + m.BatchNo + '】' : '' }}{{ m.Detail || m.Action }}</div>
+                  <div class="np-time">{{ m.Operator || '系统' }} · {{ m.CreatedAt }}</div>
+                </div>
+                <span class="np-dot" v-if="m.Id > lastMsgId"></span>
+              </div>
+              <div class="np-empty" v-if="!logs.length">暂无动态</div>
+            </div>
+          </el-popover>
+          <div class="user">
+            <el-dropdown trigger="hover" @command="userMenu">
+              <div style="display:flex;align-items:center;gap:8px;cursor:pointer">
+                <el-avatar :size="30" style="background:var(--primary)">{{ (user.name || '用')[0] }}</el-avatar>
+                <div><div style="font-size:13px">{{ user.name }}</div><div class="sub">{{ user.role }}</div></div>
+                <el-icon style="color:#94a3b8;font-size:12px"><arrow-down></arrow-down></el-icon>
+              </div>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="lock"><el-icon><lock></lock></el-icon>锁屏</el-dropdown-item>
+                  <el-dropdown-item command="pwd"><el-icon><key></key></el-icon>修改密码</el-dropdown-item>
+                  <el-dropdown-item command="logout" divided><el-icon><switchbutton></switchbutton></el-icon>退出登录</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+          <div class="win-controls">
+            <div class="win-btn" title="最小化" @click="winMin"><el-icon><Minus/></el-icon></div>
+            <div class="win-btn" title="最大化" @click="winMax"><el-icon><FullScreen/></el-icon></div>
+            <div class="win-btn close" title="关闭" @click="winClose"><el-icon><Close/></el-icon></div>
+          </div>
+        </div>
+      </header>
+      <div class="page-tabs-bar" v-if="user">
+        <div class="page-tabs" aria-label="已打开页面">
+          <div v-for="p in openPages" :key="p" class="page-tab" :class="{active: page===p}"
+            :title="titles[p] || p" @click="page=p">
+            <span class="page-tab-name">{{ titles[p] || p }}</span>
+            <button v-if="p!=='dashboard'" class="page-tab-close" type="button" title="关闭页面"
+              @click.stop="closeOpenPage(p)">×</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">

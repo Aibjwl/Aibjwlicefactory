@@ -1,0 +1,129 @@
+        <!-- ===== 白胚入仓 ===== -->
+        <div v-if="page==='greyIn'" class="grey-in-page">
+          <div class="grid kpi-row" style="grid-template-columns:repeat(3,1fr)">
+            <div class="kpi cyan"><div class="kpi-label">今日入仓</div><div class="kpi-value">{{ greyStats.TodayIn || 0 }} 批</div></div>
+            <div class="kpi blue"><div class="kpi-label">本月入仓</div><div class="kpi-value">{{ greyInMonth }} 批</div><div class="kpi-trend">按最近批次统计</div></div>
+            <div class="kpi green"><div class="kpi-label">在库批次</div><div class="kpi-value">{{ greyStats.InStockBatches || 0 }} 批</div><div class="kpi-trend">{{ greyStats.InStockWeight || 0 }} kg</div></div>
+          </div>
+          <div style="display:flex;gap:12px;align-items:stretch;margin-top:12px">
+          <div class="card" style="flex:1;min-width:0">
+            <div class="card-title">
+              <h3>{{ greyEditId ? '修改白胚入库单' : '白胚入库单' }}</h3>
+              <div v-if="greyEditId" style="display:flex;align-items:center;gap:8px">
+                <el-tag size="small" effect="plain">{{ greyInForm.Details[0] && greyInForm.Details[0].BatchNo }}</el-tag>
+                <el-button size="small" text @click="cancelGreyInEdit">取消修改</el-button>
+              </div>
+            </div>
+            <el-alert v-if="greyEditId" type="info" :closable="false" show-icon style="margin-bottom:10px"
+              title="正在直接修改上方入库单，保存后更新原批次"></el-alert>
+            <el-alert v-if="greyOffline" type="warning" :closable="false" show-icon style="margin-bottom:10px"
+              title="后端服务未连接，暂无可显示数据"></el-alert>
+            <el-form :model="greyInForm" label-width="80px">
+              <div class="grey-in-form-grid">
+                <el-form-item label="客户名称" required class="grey-customer-name-field">
+                  <div style="display:flex;gap:6px;width:100%">
+                    <el-select v-model="greyInForm.Customer" filterable :filter-method="filterCust"
+                      placeholder="选择客户" style="flex:1" @change="syncGreySalesman">
+                      <el-option v-for="c in custOptions" :key="c.Id" :label="c.Name" :value="c.Name"></el-option>
+                    </el-select>
+                    <el-button style="height:32px;padding:0 18px;flex-shrink:0" @click="openNewCustomer(true)">新增客户</el-button>
+                  </div>
+                </el-form-item>
+                <el-form-item label="送货司机">
+                  <el-select v-model="greyInForm.Driver" placeholder="选择司机 / 客自带" filterable allow-create default-first-option clearable style="width:100%">
+                    <el-option label="客自带" value="客自带"></el-option>
+                    <el-option v-for="d in driverOptions" :key="d.Id" :value="d.Name" :label="d.Name + (d.Phone ? ' · ' + d.Phone : '')"></el-option>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="入库类型"><el-select v-model="greyInForm.InType" style="width:100%"><el-option v-for="t in greyInTypes" :key="t" :label="t" :value="t"></el-option></el-select></el-form-item>
+                <el-form-item label="物料来源"><el-input v-model="greyInForm.Origin" maxlength="100"></el-input></el-form-item>
+                <el-form-item label="业务员"><el-input v-model="greyInForm.Salesman" maxlength="50"></el-input></el-form-item>
+                <el-form-item label="进仓仓库"><el-select v-model="greyInForm.Warehouse" style="width:100%"><el-option v-for="w in warehouses" :key="w.Name" :label="w.Name" :value="w.Name"></el-option></el-select></el-form-item>
+                <el-form-item label="单位"><el-select v-model="greyInForm.Unit" style="width:100%"><el-option label="公斤" value="公斤"></el-option><el-option label="米" value="米"></el-option></el-select></el-form-item>
+                <el-form-item label="装卸人员"><el-input v-model="greyInForm.Unloader" maxlength="100"></el-input></el-form-item>
+              </div>
+            </el-form>
+            <el-table :data="greyInForm.Details" size="small" border style="width:100%">
+              <el-table-column type="index" label="#" width="42" align="center"></el-table-column>
+              <el-table-column label="入库单号" width="125"><template #default="{row}"><span class="code">{{ row.BatchNo || '生成中' }}</span></template></el-table-column>
+              <el-table-column label="布种（订单品名）" min-width="150"><template #default="{row}"><el-autocomplete v-model="row.FabricName" :fetch-suggestions="searchGreyFabricSuggestions" :trigger-on-focus="false" size="small" maxlength="80" clearable style="width:100%"></el-autocomplete></template></el-table-column>
+              <el-table-column label="坯布颜色" width="105"><template #default="{row}"><el-input v-model="row.Color" size="small" maxlength="30"></el-input></template></el-table-column>
+              <el-table-column label="匹数" width="90"><template #default="{row}"><el-input-number v-model="row.PackageCount" size="small" :min="0" :controls="false" style="width:100%"></el-input-number></template></el-table-column>
+              <el-table-column :label="'入库总数量（' + greyInForm.Unit + '）'" width="145"><template #default="{row}"><el-input-number v-model="row.Quantity" size="small" :min="0" :controls="false" style="width:100%"></el-input-number></template></el-table-column>
+              <el-table-column label="架子号" width="160"><template #default="{row}"><el-input v-model="row.RackNo" size="small" maxlength="50" placeholder="如：12号、13号"></el-input></template></el-table-column>
+              <el-table-column label="仓位" width="100"><template #default="{row}"><el-input v-model="row.Location" size="small" maxlength="20"></el-input></template></el-table-column>
+              <el-table-column label="备注" min-width="120"><template #default="{row}"><el-input v-model="row.Remark" size="small" maxlength="200"></el-input></template></el-table-column>
+            </el-table>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px">
+              <div style="color:var(--text-sub);font-size:12px">
+                入库匹数 <b>{{ greyInTotals.packages }}</b> ·
+                入库总数量 <b>{{ greyInTotals.quantity }} {{ greyInForm.Unit }}</b>
+              </div>
+              <div style="margin-left:auto;display:flex;gap:8px">
+                <el-button v-if="!greyEditId" size="small" :disabled="greyInForm.Details.length<=1" @click="removeLastGreyInDetail">删除一条</el-button>
+                <el-button v-if="!greyEditId" size="small" @click="addGreyInDetail">增加一条</el-button>
+                <el-button type="primary" size="small" :loading="greyInSaving" @click="submitGreyIn">{{ greyEditId ? '保存修改' : '保存入库单' }}</el-button>
+              </div>
+            </div>
+          </div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title grey-recent-card-title">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <h3>最近入仓批次</h3>
+                <span class="grey-recent-column-help">拖动表头手柄可左右调整列顺序</span>
+              </div>
+              <el-popover placement="bottom-end" :width="300" trigger="click">
+                <template #reference><el-button size="small" text>调整列顺序</el-button></template>
+                <div class="grey-column-order-title">左右调整列顺序</div>
+                <div class="grey-column-order-help">表头可拖动；也可以使用这里的箭头逐个移动。</div>
+                <div class="grey-column-order-list">
+                  <div v-for="(column, index) in greyRecentColumns" :key="column.key" class="grey-column-order-row">
+                    <span :title="column.label">{{ column.label }}</span>
+                    <div class="grey-column-order-actions">
+                      <el-button size="small" text :disabled="index===0"
+                        :title="'左移 ' + column.label" :aria-label="'左移 ' + column.label"
+                        @click="moveGreyRecentColumn(column.key, -1)"><el-icon><ArrowLeft/></el-icon></el-button>
+                      <el-button size="small" text :disabled="index===greyRecentColumns.length-1"
+                        :title="'右移 ' + column.label" :aria-label="'右移 ' + column.label"
+                        @click="moveGreyRecentColumn(column.key, 1)"><el-icon><ArrowRight/></el-icon></el-button>
+                    </div>
+                  </div>
+                </div>
+              </el-popover>
+            </div>
+            <div class="grey-recent-table">
+            <el-table :data="greyRecent" size="small" stripe border v-loading="greyLoading">
+              <el-table-column v-for="column in greyRecentColumns" :key="column.key"
+                :prop="column.key" :label="column.label" :width="column.width" :min-width="column.minWidth" :align="column.align || 'left'">
+                <template #header>
+                  <span class="grey-recent-column-head"
+                    :class="{ 'is-dragging': greyRecentColumnDragKey===column.key, 'is-drop-target': greyRecentColumnDropKey===column.key && greyRecentColumnDragKey!==column.key }"
+                    @dragover.prevent="greyRecentColumnDropKey=column.key"
+                    @dragleave="leaveGreyRecentColumn(column.key)"
+                    @drop.prevent.stop="dropGreyRecentColumn($event, column.key)">
+                    <span class="grey-recent-column-drag" draggable="true" title="拖动调整列位置"
+                      @dragstart.stop="startGreyRecentColumnDrag($event, column.key)"
+                      @dragend.stop="endGreyRecentColumnDrag">
+                      <el-icon><Rank/></el-icon>
+                    </span>
+                    <span class="grey-recent-column-label" :title="column.label">{{ column.label }}</span>
+                  </span>
+                </template>
+                <template #default="{row}">
+                  <el-tag v-if="column.kind==='tag'" size="small" :type="greyInTypeTag(row[column.key])" effect="plain">{{ row[column.key] || '正常入库' }}</el-tag>
+                  <template v-else-if="column.kind==='rack'">{{ greyRackNoText(row) }}</template>
+                  <template v-else-if="column.kind==='location'">{{ greyLocationText(row) }}</template>
+                  <span v-else>{{ row[column.key] ?? '—' }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="100" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" type="primary" text @click="openEdit(row)">修改</el-button>
+                  <el-button size="small" type="primary" text @click="openInventoryBill('白胚入库', row.Id)">业务单</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            </div>
+          </div>
+        </div>

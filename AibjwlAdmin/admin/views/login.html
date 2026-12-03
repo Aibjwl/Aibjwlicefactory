@@ -1,0 +1,34 @@
+  <!-- ============ 登录（与客户端同款） ============ -->
+  <div v-if="!ready" class="login-wrap">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="login-logo"><img src="assets/img/logo.png" alt="logo"></div>
+        <h1>智染云 ERP</h1>
+        <div class="slogan">服务端管理后台 · Server Console</div>
+        <ul class="login-feats">
+          <li>服务器状态实时展示</li>
+          <li>数据库连接一目了然</li>
+        </ul>
+      </div>
+      <div class="login-form">
+        <div v-if="isDesktop" class="win-controls login-float">
+          <div class="win-btn" title="最小化" @click="winMin"><el-icon><Minus/></el-icon></div>
+          <div class="win-btn" title="最大化" @click="winMax"><el-icon><FullScreen/></el-icon></div>
+          <div class="win-btn close" title="关闭" @click="winClose"><el-icon><Close/></el-icon></div>
+        </div>
+        <h2>欢迎登录</h2>
+        <div class="sub">仅「厂长 / 管理员」角色可进入管理后台</div>
+        <el-form @submit.prevent="doLogin">
+          <el-form-item>
+            <el-input v-model="loginForm.username" placeholder="管理员账号" size="large" :prefix-icon="icons.User" clearable autofocus></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-input v-model="loginForm.password" type="password" placeholder="密码" size="large" show-password :prefix-icon="icons.Lock" @keyup.enter="doLogin"></el-input>
+          </el-form-item>
+          <el-alert v-if="loginErr" :title="loginErr" type="error" :closable="false" style="margin-bottom:12px"></el-alert>
+          <el-button type="primary" size="large" style="width:100%;margin-top:4px" :loading="loginLoading" @click="doLogin">登 录</el-button>
+        </el-form>
+        <div class="login-tip">独立部署的服务端后台 · 仅展示服务器运行信息</div>
+      </div>
+    </div>
+  </div>

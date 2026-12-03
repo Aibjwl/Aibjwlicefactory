@@ -1,0 +1,48 @@
+{
+  "name": "zhiranyun-flow-scan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "智染云 ERP · 生产流程卡扫码登记终端",
+  "main": "main.js",
+  "author": "智染云",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "dependencies": {
+    "serialport": "^12.0.0"
+  },
+  "build": {
+    "appId": "com.zhiranyun.erp.flowscan",
+    "productName": "智染云流程卡终端",
+    "compression": "store",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "client-shared.js",
+      "serial-weight.js",
+      "index.html",
+      "vendor/**"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "portable"
+      ]
+    },
+    "portable": {
+      "artifactName": "智染云流程卡终端.exe"
+    },
+    "asarUnpack": [
+      "node_modules/@serialport/bindings-cpp/prebuilds/**/*.node"
+    ]
+  }
+}

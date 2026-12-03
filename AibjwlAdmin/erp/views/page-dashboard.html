@@ -1,0 +1,207 @@
+        <!-- ===== 驾驶舱：共用框架 + 角色化内容 ===== -->
+        <div v-if="page==='dashboard'" class="dashboard-page">
+          <div class="dashboard-heading">
+            <div class="dashboard-heading-copy">
+              <span class="dashboard-kicker">{{ dashboardModeLabel }}</span>
+              <h2>{{ dashboardHeading }}</h2>
+              <div class="dashboard-subtitle">{{ dashboardSubtitle }}</div>
+            </div>
+            <div class="dashboard-heading-actions">
+              <el-button v-if="dashboardMode === 'boss'" size="small" type="primary" plain @click="downloadDashboardReport">
+                <el-icon><Download/></el-icon>&nbsp;导出生产报表
+              </el-button>
+            </div>
+          </div>
+
+          <section v-if="dashboardMode !== 'operator'" class="digital-twin-panel" v-loading="productionOverview.loading">
+            <img class="digital-twin-art" src="assets/img/factory-bg.jpg" alt="数字孪生染厂生产车间示意图">
+            <div class="digital-twin-content">
+              <div>
+                <div class="digital-twin-topline">
+                  <span class="digital-twin-kicker">Digital Factory · 生产态势</span>
+                  <span class="digital-twin-live">LIVE</span>
+                </div>
+                <h3>全厂生产数字孪生</h3>
+                <div class="digital-twin-copy">白胚入库、订单开卡、外部刷卡工序与成品状态同步呈现，异常订单自动进入预警。</div>
+                <div class="digital-twin-metrics">
+                  <div class="digital-twin-metric"><span>今日白胚入库</span><b>{{ productionOverview.summary.GreyInToday || 0 }} 批</b></div>
+                  <div class="digital-twin-metric"><span>当前在制订单</span><b>{{ productionOverview.summary.InProgressOrders || 0 }} 单</b></div>
+                  <div class="digital-twin-metric"><span>今日完成打卷</span><b>{{ productionOverview.summary.RolledToday || 0 }} 缸</b></div>
+                </div>
+              </div>
+            </div>
+            <div class="digital-twin-order-wrap">
+              <div class="digital-twin-order-head">
+                <strong>在制订单进度</strong>
+                <span class="digital-twin-order-count">
+                  {{ dashboardOrderPosition }} / {{ dashboardOrderList.length }}
+                </span>
+                <button type="button" class="digital-twin-order-pause"
+                  :aria-pressed="dashboardOrderPaused" @click="dashboardOrderPaused = !dashboardOrderPaused">
+                  {{ dashboardOrderPaused ? '继续' : '暂停' }}
+                </button>
+              </div>
+              <div class="digital-twin-order-stage">
+                <transition name="digital-twin-order-slide" mode="out-in">
+                  <button v-if="dashboardCurrentOrder" :key="dashboardCurrentOrder.Id || dashboardCurrentOrder.OrderNo"
+                    type="button" class="digital-twin-order-card"
+                    :aria-label="'查看订单 ' + dashboardCurrentOrder.OrderNo + ' 的生产进度'"
+                    @click="openProductionTrack(dashboardCurrentOrder)">
+                    <div class="digital-twin-order-title">
+                      <div>
+                        <span class="digital-twin-order-no">{{ dashboardCurrentOrder.OrderNo }}</span>
+                        <span class="digital-twin-order-customer">{{ dashboardCurrentOrder.Customer || '未填写客户' }}</span>
+                        <span class="digital-twin-order-product">{{ dashboardCurrentOrder.ProductName || '未填写订单品名' }}</span>
+                      </div>
+                      <span class="digital-twin-order-process">{{ dashboardCurrentOrder.CurrentProcess || '待回传' }}</span>
+                    </div>
+                    <div class="digital-twin-order-progress">
+                      <div class="digital-twin-order-gauge" :style="{'--progress': orderProcessRate(dashboardCurrentOrder) + '%'}">
+                        <div>{{ orderProcessRate(dashboardCurrentOrder) }}%</div>
+                      </div>
+                      <div class="digital-twin-order-progress-main">
+                        <div class="digital-twin-order-progress-meta">
+                          <span>完成工序</span>
+                          <b>{{ orderCompletedProcessCount(dashboardCurrentOrder) }} / {{ orderProcessCount(dashboardCurrentOrder) }} 道</b>
+                        </div>
+                        <div class="digital-twin-order-track"><span :style="{width: orderProcessRate(dashboardCurrentOrder) + '%'}"></span></div>
+                        <div class="digital-twin-order-foot">
+                          <span>匹数 {{ dashboardCurrentOrder.CompletedPieces || 0 }} / {{ dashboardCurrentOrder.Pieces || 0 }} · 最后刷卡 {{ orderLastActivity(dashboardCurrentOrder) }}</span>
+                          <span :class="['digital-twin-order-state', {warn: dashboardCurrentOrder.Stalled}]">
+                            {{ dashboardCurrentOrder.Stalled ? '停滞 ' + dashboardCurrentOrder.IdleHours + ' 小时' : '生产进行中' }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                  <div v-else key="empty" class="digital-twin-order-empty">暂无在制订单</div>
+                </transition>
+              </div>
+            </div>
+          </section>
+
+          <template v-if="dashboardMode === 'operator'">
+            <section class="operator-hero">
+              <div>
+                <h3>{{ dashboardGreeting }}，{{ user.name }}</h3>
+                <p>{{ todayStr() }} · {{ syscfg.factory || '染色一厂' }}</p>
+              </div>
+              <span class="operator-role">{{ user.role }}工作台</span>
+            </section>
+
+            <div class="operator-grid">
+              <section class="card">
+                <div class="card-title"><h3>快捷操作</h3></div>
+                <div class="operator-quick-grid">
+                  <button v-if="can('greyIn') && !isViewer" class="operator-action" @click="page='greyIn'"><el-icon><Box/></el-icon><span>白胚入库</span></button>
+                  <button v-if="can('prodOrders') && !isViewer" class="operator-action" @click="page='prodOrders'"><el-icon><Tickets/></el-icon><span>订单登记</span></button>
+                  <button v-if="can('prodOrders') && !isViewer" class="operator-action" @click="page='prodOrders'"><el-icon><Postcard/></el-icon><span>订单开卡</span></button>
+                  <button v-if="can('fgIn') && !isViewer" class="operator-action" @click="page='fgIn'"><el-icon><Goods/></el-icon><span>成品入库</span></button>
+                </div>
+                <div v-if="isViewer || !canAny(['greyIn','prodOrders','fgIn'])" class="dashboard-empty">
+                  <el-icon><Lock/></el-icon><span>当前岗位暂无操作权限</span>
+                </div>
+              </section>
+
+              <section class="card">
+                <div class="card-title"><h3>我的待办</h3><el-tag size="small" effect="plain">{{ operatorMyTasks.length }} 项</el-tag></div>
+                <div v-if="operatorMyTasks.length" class="operator-task-list">
+                  <button v-for="task in operatorMyTasks" :key="task.key" class="operator-task" @click="openOperatorTask(task)">
+                    <span class="operator-task-kind">{{ task.kind }}</span>
+                    <span class="operator-task-copy"><b>{{ task.title }}</b><span>{{ task.detail }}</span></span>
+                    <el-icon><ArrowRight/></el-icon>
+                  </button>
+                </div>
+                <div v-else class="dashboard-empty"><el-icon><CircleCheck/></el-icon><span>当前没有分配给我的任务</span></div>
+              </section>
+            </div>
+
+            <section class="card order-table-card">
+              <div class="card-title"><h3>我经手的订单</h3><el-tag size="small" effect="plain">{{ productionOverview.orders.length }} 单</el-tag></div>
+              <el-table :data="productionOverview.orders" size="small" stripe v-loading="productionOverview.loading"
+                empty-text="本人当前没有在制订单" @row-click="openProductionTrack">
+                <el-table-column prop="OrderNo" label="订单号" width="128"><template #default="{row}"><span class="code">{{ row.OrderNo }}</span></template></el-table-column>
+                <el-table-column prop="Customer" label="客户" min-width="130"></el-table-column>
+                <el-table-column prop="CurrentProcess" label="当前工序" width="105"><template #default="{row}"><el-tag size="small" effect="plain">{{ row.CurrentProcess }}</el-tag></template></el-table-column>
+                <el-table-column label="完成匹数" width="150">
+                  <template #default="{row}"><div class="order-progress-cell"><div class="order-progress-meta"><span>{{ row.CompletedPieces }} / {{ row.Pieces }}</span><span>{{ orderPieceRate(row) }}%</span></div><div class="order-progress-track"><span :style="{width: orderPieceRate(row) + '%'}"></span></div></div></template>
+                </el-table-column>
+                <el-table-column label="最后刷卡" width="145"><template #default="{row}"><span :class="['order-idle', {warn: row.Stalled}]">{{ orderLastActivity(row) }}</span></template></el-table-column>
+                <el-table-column label="追踪" width="70" fixed="right"><template #default="{row}"><el-button link type="primary" size="small" @click.stop="openProductionTrack(row)">查看</el-button></template></el-table-column>
+              </el-table>
+            </section>
+          </template>
+
+          <template v-else>
+            <div class="grid kpi-row dashboard-kpi-row production-kpi-row" v-loading="productionOverview.loading">
+              <div class="kpi dashboard-kpi">
+                <div class="kpi-head"><span class="kpi-icon"><Box/></span><span class="kpi-label">今日白胚入库</span></div>
+                <div class="kpi-value">{{ productionOverview.summary.GreyInToday }}<span class="kpi-unit">批</span></div>
+                <div class="kpi-foot">共 {{ productionOverview.summary.GreyInTodayPieces }} 匹</div>
+              </div>
+              <div class="kpi dashboard-kpi">
+                <div class="kpi-head"><span class="kpi-icon"><Tickets/></span><span class="kpi-label">在制订单</span></div>
+                <div class="kpi-value">{{ productionOverview.summary.InProgressOrders }}<span class="kpi-unit">单</span></div>
+                <div class="kpi-foot"><span class="kpi-status-dot"></span>外部工序持续回传</div>
+              </div>
+              <div class="kpi dashboard-kpi">
+                <div class="kpi-head"><span class="kpi-icon"><Postcard/></span><span class="kpi-label">今日已打卷</span></div>
+                <div class="kpi-value">{{ productionOverview.summary.RolledToday }}<span class="kpi-unit">缸</span></div>
+                <div class="kpi-foot">按打卷工序回传统计</div>
+              </div>
+              <div class="kpi dashboard-kpi">
+                <div class="kpi-head"><span class="kpi-icon"><Goods/></span><span class="kpi-label">今日成品入库</span></div>
+                <div class="kpi-value">{{ productionOverview.summary.FgInToday }}<span class="kpi-unit">批</span></div>
+                <div class="kpi-foot">打卷完成后待入成品库</div>
+              </div>
+              <div class="kpi dashboard-kpi">
+                <div class="kpi-head"><span class="kpi-icon"><Van/></span><span class="kpi-label">今日成品出库</span></div>
+                <div class="kpi-value">{{ productionOverview.summary.FgOutToday }}<span class="kpi-unit">批</span></div>
+                <div class="kpi-foot">已完成发货登记</div>
+              </div>
+            </div>
+
+            <section class="card production-flow-panel">
+              <div class="production-flow-head">
+                <div><h3>生产链路实时态势</h3><p>按当前订单与服务器刷卡记录汇总</p></div>
+                <span class="production-flow-live">数据实时同步</span>
+              </div>
+              <div class="production-flow-rail">
+                <div v-for="stage in productionFlowStages" :key="stage.key" class="production-flow-stage" :class="{active: Number(stage.value) > 0}">
+                  <span class="production-flow-node"><el-icon><component :is="stage.icon"/></el-icon></span>
+                  <span class="production-flow-name">{{ stage.label }}</span>
+                  <b class="production-flow-value">{{ stage.value }}<small>{{ stage.unit }}</small></b>
+                </div>
+              </div>
+            </section>
+
+            <div class="dashboard-primary-grid">
+              <section class="card order-table-card">
+                <div class="card-title"><h3>正在处理的客户订单</h3><el-tag size="small" effect="plain">{{ productionOverview.orders.length }} 单</el-tag></div>
+                <el-table :data="productionOverview.orders" size="small" stripe v-loading="productionOverview.loading"
+                  empty-text="当前没有在制订单" @row-click="openProductionTrack">
+                  <el-table-column prop="Customer" label="客户" min-width="98"></el-table-column>
+                  <el-table-column prop="OrderNo" label="订单号" width="112"><template #default="{row}"><span class="code">{{ row.OrderNo }}</span></template></el-table-column>
+                  <el-table-column prop="ProductName" label="加工品名" min-width="112"></el-table-column>
+                  <el-table-column prop="CurrentProcess" label="当前工序" width="92"><template #default="{row}"><el-tag size="small" :type="row.Stalled ? 'warning' : 'primary'" effect="plain">{{ row.CurrentProcess }}</el-tag></template></el-table-column>
+                  <el-table-column label="完成匹数" width="132">
+                    <template #default="{row}"><div class="order-progress-cell"><div class="order-progress-meta"><span>{{ row.CompletedPieces }} / {{ row.Pieces }}</span><span>{{ orderPieceRate(row) }}%</span></div><div class="order-progress-track"><span :style="{width: orderPieceRate(row) + '%'}"></span></div></div></template>
+                  </el-table-column>
+                  <el-table-column label="最后刷卡" width="136"><template #default="{row}"><span :class="['order-idle', {warn: row.Stalled}]">{{ orderLastActivity(row) }}</span></template></el-table-column>
+                  <el-table-column label="追踪" width="58" fixed="right"><template #default="{row}"><el-button link type="primary" size="small" @click.stop="openProductionTrack(row)">查看</el-button></template></el-table-column>
+                </el-table>
+              </section>
+              <section class="card">
+                <div class="card-title"><h3>生产预警</h3><el-tag v-if="dashboardAlerts.length" size="small" type="warning" effect="plain">{{ dashboardAlerts.length }} 项</el-tag></div>
+                <div v-if="dashboardAlerts.length" class="dashboard-alert-list">
+                  <button v-for="alert in dashboardAlerts" :key="alert.key" class="dashboard-alert" @click="openDashboardAlert(alert)">
+                    <span class="dashboard-alert-icon"><el-icon><component :is="alert.icon"/></el-icon></span>
+                    <span class="dashboard-alert-copy"><b>{{ alert.label }}</b><span>{{ alert.detail }}</span></span>
+                    <span class="dashboard-alert-count">{{ alert.value }}</span>
+                  </button>
+                </div>
+                <div v-else class="dashboard-empty"><el-icon><CircleCheck/></el-icon><span>当前无生产预警</span></div>
+              </section>
+            </div>
+          </template>
+        </div>

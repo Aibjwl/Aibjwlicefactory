@@ -1,0 +1,64 @@
+        <!-- ---------- 考勤设备 ---------- -->
+        <template v-if="page==='attdev'">
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Calendar/></el-icon>考勤硬件接入</h3>
+              <div>
+                <el-button size="small" type="primary" @click="openAttDevice()"><el-icon><Plus/></el-icon>新增设备</el-button>
+                <el-button size="small" text @click="loadAttendanceDevices">刷新</el-button>
+              </div>
+            </div>
+            <el-alert title="设备地址、账号和密钥只保存在服务端；客户端仅读取归集后的考勤记录，不连接硬件。"
+              type="info" :closable="false" show-icon style="margin-bottom:12px"></el-alert>
+            <el-table :data="attDevList" v-loading="attDevLoading" size="small" empty-text="暂无考勤设备，请先新增">
+              <el-table-column prop="Name" label="设备名称" min-width="150"></el-table-column>
+              <el-table-column label="品牌" width="105">
+                <template #default="{row}"><el-tag size="small" :type="attProviderTag(row.Provider)" effect="plain">{{ attProviderLabel(row.Provider) }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="接入方式" width="105">
+                <template #default="{row}">{{ attModeLabel(row) }}</template>
+              </el-table-column>
+              <el-table-column prop="DeviceSn" label="设备序列号" min-width="145">
+                <template #default="{row}"><span class="code">{{ row.DeviceSn || '—' }}</span></template>
+              </el-table-column>
+              <el-table-column prop="Location" label="安装位置" min-width="120">
+                <template #default="{row}">{{ row.Location || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="92" align="center">
+                <template #default="{row}">
+                  <el-tag size="small" :type="!row.Enabled ? 'info' : (row.LastStatus === '连接失败' || row.LastStatus === '同步失败' ? 'danger' : 'success')">
+                    {{ !row.Enabled ? '已停用' : (row.LastStatus || '待接入') }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="最近同步" width="145">
+                <template #default="{row}">{{ fmtTime(row.LastSyncAt) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="250" fixed="right">
+                <template #default="{row}">
+                  <el-button v-if="row.Provider==='dingtalk' || row.Mode==='pull'" size="small" type="success" link :loading="attSyncingId===row.Id" @click="syncAttDevice(row)">同步</el-button>
+                  <el-button size="small" type="primary" link :loading="attTestingId===row.Id" @click="testAttDevice(row)">检测</el-button>
+                  <el-button size="small" type="primary" link @click="openAttDevice(row)">配置</el-button>
+                  <el-popconfirm title="删除该考勤设备配置？已归集的考勤记录不会删除。" @confirm="delAttDevice(row.Id)">
+                    <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
+                  </el-popconfirm>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+
+          <div class="card" style="margin-top:12px">
+            <div class="card-h">
+              <h3><el-icon><Document/></el-icon>最近上报记录</h3>
+              <span class="hint">中控 PUSH、海康推送和手动同步的最近 50 次结果</span>
+            </div>
+            <el-table :data="attDevLogs" size="small" empty-text="暂无设备上报记录">
+              <el-table-column prop="Sn" label="设备序列号" min-width="150"></el-table-column>
+              <el-table-column prop="Protocol" label="协议" width="120"></el-table-column>
+              <el-table-column prop="Total" label="上报" width="75" align="center"></el-table-column>
+              <el-table-column prop="Accepted" label="写入" width="75" align="center"></el-table-column>
+              <el-table-column prop="Skipped" label="跳过" width="75" align="center"></el-table-column>
+              <el-table-column prop="CreatedAt" label="时间" width="165"></el-table-column>
+            </el-table>
+          </div>
+        </template>

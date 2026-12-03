@@ -1,0 +1,130 @@
+        <!-- ===== 染料仓库 ===== -->
+        <!-- ===== 染料仓库 · 染料编码 ===== -->
+        <div v-if="page==='dyesCode'">
+          <div class="page-title">
+            <div><h2>染料编码</h2><div class="sub">染料 · 助剂 · 化工原料档案 · 编码 / 规格 / 安全库存 · 建档与维护</div></div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" @click="loadStock('dye')"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="primary" @click="openStockDlg('dye', null)"><el-icon><Plus/></el-icon>&nbsp;原料建档</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">原料品类</div><div class="kpi-value">{{ dyesSummary.types }} 种</div></div>
+            <div class="kpi violet"><div class="kpi-label">库存金额</div><div class="kpi-value">¥ {{ (dyesSummary.value / 10000).toFixed(1) }} 万</div></div>
+            <div class="kpi orange"><div class="kpi-label">低库存预警</div><div class="kpi-value">{{ dyesSummary.low }} 项</div><div class="kpi-trend down" v-if="dyesSummary.low > 0">需及时补货</div></div>
+            <div class="kpi cyan"><div class="kpi-label">本月出入库</div><div class="kpi-value">{{ dyesSummary.monthIn }} / {{ dyesSummary.monthOut }} kg</div><div class="kpi-trend">入库 / 领用</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>染化料库存 · 原料管理</h3>
+              <div style="display:flex;gap:8px;align-items:center">
+                <el-select v-model="dyesCat" size="small" style="width:100px">
+                  <el-option label="全部类别" value=""></el-option>
+                  <el-option label="染料" value="染料"></el-option>
+                  <el-option label="助剂" value="助剂"></el-option>
+                  <el-option label="化工" value="化工"></el-option>
+                </el-select>
+                <el-input v-model="dyesKw" placeholder="编码 / 名称" size="small" style="width:160px" clearable :prefix-icon="Search"></el-input>
+              </div>
+            </div>
+            <el-table :data="dyesFiltered" size="small" stripe>
+              <el-table-column prop="Code" label="编码" width="90"></el-table-column>
+              <el-table-column prop="Name" label="名称" min-width="130">
+                <template #default="{row}"><b>{{ row.Name }}</b></template>
+              </el-table-column>
+              <el-table-column label="类别" width="80">
+                <template #default="{row}"><el-tag size="small" :type="{ '染料':'danger','助剂':'primary','化工':'warning' }[row.Cat] || 'info'" effect="plain">{{ row.Cat || '—' }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Spec" label="规格" width="100"></el-table-column>
+              <el-table-column label="库存(kg)" width="100" align="right">
+                <template #default="{row}"><b :style="{color: Number(row.Qty) <= Number(row.SafeQty) ? '#ef4444' : ''}">{{ Number(row.Qty).toLocaleString() }}</b></template>
+              </el-table-column>
+              <el-table-column label="安全库存" width="95" align="right">
+                <template #default="{row}">{{ Number(row.SafeQty).toLocaleString() }}</template>
+              </el-table-column>
+              <el-table-column label="单价(元/kg)" width="110" align="right">
+                <template #default="{row}">{{ row.Price }}</template>
+              </el-table-column>
+              <el-table-column label="库存金额" width="110" align="right">
+                <template #default="{row}">¥ {{ (Number(row.Qty) * Number(row.Price) / 1000).toFixed(1) }}k</template>
+              </el-table-column>
+              <el-table-column label="状态" width="88">
+                <template #default="{row}"><el-tag size="small" :type="Number(row.Qty) <= Number(row.SafeQty) ? 'danger' : 'success'" effect="plain">{{ Number(row.Qty) <= Number(row.SafeQty) ? '低库存' : '正常' }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="LastMove" label="最近动态" width="95">
+                <template #default="{row}">{{ row.LastMove || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="215" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" text type="success" @click="openUse(row, '入库', 'dyes')">入库</el-button>
+                  <el-button size="small" text type="warning" @click="openUse(row, '领用', 'dyes')">领用</el-button>
+                  <el-button size="small" text type="info" @click="showMoves(row)">流水</el-button>
+                  <el-button v-if="user && (user.role==='厂长' || user.role==='管理员')" size="small" text type="primary" @click="openStockDlg('dye', row)">编辑</el-button>
+                </template>
+              </el-table-column>
+              <template #empty><div style="padding:30px;color:#999">暂无原料档案</div></template>
+            </el-table>
+          </div>
+        </div>
+
+        <!-- ===== 染料入库 ===== -->
+        <div v-if="page==='dyesIn'">
+          <div class="page-title">
+            <div><h2>染料入库</h2><div class="sub">染化料采购到货 / 退料入库登记 · 登记后自动增加库存并记流水</div></div>
+            <div style="display:flex;gap:10px">
+              <el-input v-model="dyesInKw" placeholder="编码 / 名称 / 来源 / 经办人" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+              <el-button size="small" @click="loadDyeMoves"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="primary" :disabled="isViewer" @click="openDyeDoc('入库')"><el-icon><Plus/></el-icon>&nbsp;新建入库单</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi green"><div class="kpi-label">本月入库数量</div><div class="kpi-value">{{ dyesInStats.monthQty.toLocaleString() }} kg</div></div>
+            <div class="kpi blue"><div class="kpi-label">本月入库单数</div><div class="kpi-value">{{ dyesInStats.monthCnt }} 笔</div></div>
+            <div class="kpi violet"><div class="kpi-label">涉及染化料</div><div class="kpi-value">{{ dyesInStats.types }} 种</div></div>
+            <div class="kpi cyan"><div class="kpi-label">累计入库</div><div class="kpi-value">{{ dyesInStats.totalQty.toLocaleString() }} kg</div><div class="kpi-trend">最近 500 笔内</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>染化料入库记录</h3></div>
+            <el-table :data="dyesInRows" size="small" stripe>
+              <el-table-column prop="Date" label="入库日期" width="110"></el-table-column>
+              <el-table-column prop="Code" label="编码" width="100"></el-table-column>
+              <el-table-column prop="Name" label="名称" min-width="140"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+              <el-table-column prop="Spec" label="规格" width="100"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+              <el-table-column label="入库数量" width="100" align="right"><template #default="{row}"><b style="color:#16a34a">+{{ Number(row.Qty).toLocaleString() }} {{ row.Unit }}</b></template></el-table-column>
+              <el-table-column prop="Reason" label="来源 / 说明" min-width="130"><template #default="{row}">{{ row.Reason || '—' }}</template></el-table-column>
+              <el-table-column prop="Operator" label="经办人" width="100"><template #default="{row}">{{ row.Operator || '—' }}</template></el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!dyesInRows.length">暂无入库记录</div>
+          </div>
+        </div>
+
+        <!-- ===== 染料出库 ===== -->
+        <div v-if="page==='dyesOut'">
+          <div class="page-title">
+            <div><h2>染料出库</h2><div class="sub">车间领用出库登记 · 库存不足自动拦截 · 领用记录可追溯</div></div>
+            <div style="display:flex;gap:10px">
+              <el-input v-model="dyesOutKw" placeholder="编码 / 名称 / 用途 / 领用人" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+              <el-button size="small" @click="loadDyeMoves"><el-icon><Refresh/></el-icon>&nbsp;刷新</el-button>
+              <el-button size="small" type="warning" :disabled="isViewer" @click="openDyeDoc('领用')"><el-icon><Plus/></el-icon>&nbsp;新建出库单</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi orange"><div class="kpi-label">本月出库数量</div><div class="kpi-value">{{ dyesOutStats.monthQty.toLocaleString() }} kg</div></div>
+            <div class="kpi blue"><div class="kpi-label">本月出库单数</div><div class="kpi-value">{{ dyesOutStats.monthCnt }} 笔</div></div>
+            <div class="kpi violet"><div class="kpi-label">涉及染化料</div><div class="kpi-value">{{ dyesOutStats.types }} 种</div></div>
+            <div class="kpi cyan"><div class="kpi-label">累计出库</div><div class="kpi-value">{{ dyesOutStats.totalQty.toLocaleString() }} kg</div><div class="kpi-trend">最近 500 笔内</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title"><h3>染化料出库记录</h3></div>
+            <el-table :data="dyesOutRows" size="small" stripe>
+              <el-table-column prop="Date" label="出库日期" width="110"></el-table-column>
+              <el-table-column prop="Code" label="编码" width="100"></el-table-column>
+              <el-table-column prop="Name" label="名称" min-width="140"><template #default="{row}"><b>{{ row.Name }}</b></template></el-table-column>
+              <el-table-column prop="Spec" label="规格" width="100"><template #default="{row}">{{ row.Spec || '—' }}</template></el-table-column>
+              <el-table-column label="出库数量" width="100" align="right"><template #default="{row}"><b style="color:#ea580c">-{{ Number(row.Qty).toLocaleString() }} {{ row.Unit }}</b></template></el-table-column>
+              <el-table-column prop="Reason" label="用途 / 说明" min-width="130"><template #default="{row}">{{ row.Reason || '—' }}</template></el-table-column>
+              <el-table-column prop="Operator" label="领用人" width="100"><template #default="{row}">{{ row.Operator || '—' }}</template></el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!dyesOutRows.length">暂无出库记录</div>
+          </div>
+        </div>

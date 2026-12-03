@@ -1,0 +1,290 @@
+  <!-- 序列号生成对话框 -->
+  <el-dialog v-model="genDlg.visible" title="生成序列号" width="520px" :close-on-click-modal="false">
+    <el-form label-width="92px">
+      <el-form-item label="机器码" required>
+        <el-input v-model="genDlg.machineCode" placeholder="XXXX-XXXX-XXXX-XXXX 或 16 位连续字符" maxlength="30" style="max-width:300px">
+          <template #append><el-button @click="copy(genDlg.machineCode)">复制</el-button></template>
+        </el-input>
+        <div style="font-size:11px;color:#94a3b8;width:100%">客户端启动检测页会显示本机机器码，把它发给管理员填在这里</div>
+      </el-form-item>
+      <el-form-item label="有效期">
+        <el-radio-group v-model="genDlg.forever">
+          <el-radio-button :value="true">永久</el-radio-button>
+          <el-radio-button :value="false">限期</el-radio-button>
+        </el-radio-group>
+        <template v-if="!genDlg.forever">
+          <el-input-number v-model="genDlg.days" :min="1" :max="36500" style="margin-left:10px;width:120px"></el-input-number>
+          <span style="margin-left:6px;color:#64748b">天</span>
+        </template>
+      </el-form-item>
+      <el-form-item label="备注">
+        <el-input v-model="genDlg.note" placeholder="如 使用人 / 电脑位置（车间办公室）" maxlength="100" style="max-width:300px"></el-input>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="genDlg.visible = false">取消</el-button>
+      <el-button type="primary" :loading="genDlg.saving" @click="doGenerate">生成</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 生成结果对话框 -->
+  <el-dialog v-model="genDlg.resultVisible" title="序列号已生成" width="560px">
+    <div style="text-align:center;padding:6px 0 2px">
+      <div style="font-size:12px;color:#94a3b8;margin-bottom:8px">把下面的序列号发给该电脑的使用者，粘贴到客户端激活窗口即可</div>
+      <div class="code" style="display:inline-block;padding:12px 18px;font-size:15px;letter-spacing:1px;user-select:all">{{ genDlg.result }}</div>
+      <div v-if="genDlg.resultExp" style="margin-top:10px;font-size:12px;color:#f59e0b">有效期至 {{ fmtDate(genDlg.resultExp) }}</div>
+      <div v-else style="margin-top:10px;font-size:12px;color:#16a34a">永久有效</div>
+    </div>
+    <template #footer>
+      <el-button type="primary" @click="copy(genDlg.result)">复制序列号</el-button>
+      <el-button @click="genDlg.resultVisible = false">关闭</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 流程卡终端审批 -->
+  <el-dialog v-model="termDlg.visible" title="批准流程卡终端" width="520px" :close-on-click-modal="false">
+    <el-form label-width="92px">
+      <el-form-item label="设备编号">
+        <span class="code">{{ termDlg.deviceCode }}</span>
+      </el-form-item>
+      <el-form-item label="终端名称">
+        <span>{{ termDlg.stationName || '—' }}</span>
+      </el-form-item>
+      <el-form-item label="设备密钥">
+        <el-input v-model="termDlg.deviceKey" placeholder="留空自动生成，或填写 8-80 位自定义密钥" maxlength="80" show-word-limit></el-input>
+      </el-form-item>
+      <el-alert title="自定义密钥可填写字母、数字及 _ . : -。批准后终端下一次查询会自动填入，无需人工复制。" type="info" :closable="false" show-icon></el-alert>
+    </el-form>
+    <template #footer>
+      <el-button @click="termDlg.visible = false">取消</el-button>
+      <el-button type="primary" :loading="termDlg.saving" @click="approveTerminal">批准并下发</el-button>
+    </template>
+  </el-dialog>
+
+  <!-- 考勤设备配置 -->
+  <el-drawer v-model="attDevDlg.visible" :title="attDevDlg.form.Id ? '修改考勤设备' : '新增考勤设备'"
+    direction="rtl" size="min(620px, 100vw)" :close-on-click-modal="false" append-to-body>
+    <el-form label-width="102px">
+      <el-row :gutter="12">
+        <el-col :span="12"><el-form-item label="设备名称" required><el-input v-model="attDevDlg.form.Name" placeholder="如 办公楼考勤机" maxlength="60"></el-input></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="安装位置"><el-input v-model="attDevDlg.form.Location" placeholder="如 办公楼一楼" maxlength="80"></el-input></el-form-item></el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="设备品牌">
+            <el-select v-model="attDevDlg.form.Provider" style="width:100%" @change="attProviderChanged">
+              <el-option label="中控 ZKTeco" value="zkteco"></el-option>
+              <el-option label="海康威视" value="hikvision"></el-option>
+              <el-option label="钉钉考勤" value="dingtalk"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item v-if="attDevDlg.form.Provider==='hikvision'" label="接入方式">
+            <el-select v-model="attDevDlg.form.Mode" style="width:100%">
+              <el-option label="设备主动推送" value="push"></el-option>
+              <el-option label="服务端主动拉取" value="pull"></el-option>
+            </el-select>
+          </el-form-item>
+          <el-form-item v-else label="接入方式">
+            <el-input :model-value="attDevDlg.form.Provider==='dingtalk' ? '钉钉开放平台同步' : '设备主动推送'" disabled></el-input>
+          </el-form-item>
+        </el-col>
+      </el-row>
+
+      <template v-if="attDevDlg.form.Provider!=='dingtalk'">
+        <el-form-item label="设备序列号" :required="attDevDlg.form.Provider==='zkteco' || attDevDlg.form.Mode==='push'">
+          <el-input v-model="attDevDlg.form.DeviceSn" placeholder="设备机身 / 系统信息中的 SN" maxlength="100"></el-input>
+        </el-form-item>
+      </template>
+
+      <template v-if="attDevDlg.form.Provider==='hikvision' && attDevDlg.form.Mode==='pull'">
+        <el-row :gutter="12">
+          <el-col :span="17"><el-form-item label="设备 IP / 主机" required><el-input v-model="attDevDlg.form.Host" placeholder="192.168.50.88"></el-input></el-form-item></el-col>
+          <el-col :span="7"><el-form-item label="端口" label-width="52px"><el-input-number v-model="attDevDlg.form.Port" :min="1" :max="65535" :controls="false" style="width:100%"></el-input-number></el-form-item></el-col>
+        </el-row>
+        <el-row :gutter="12">
+          <el-col :span="12"><el-form-item label="设备账号"><el-input v-model="attDevDlg.form.Username" autocomplete="off" placeholder="ISAPI 管理员账号"></el-input></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="设备密码"><el-input v-model="attDevDlg.form.Password" type="password" show-password :placeholder="attDevDlg.form.Id && attDevDlg.form.HasPassword ? '留空表示不修改' : 'ISAPI 密码'"></el-input></el-form-item></el-col>
+        </el-row>
+      </template>
+
+      <template v-if="attDevDlg.form.Provider==='dingtalk'">
+        <el-row :gutter="12">
+          <el-col :span="12"><el-form-item label="企业 CorpId"><el-input v-model="attDevDlg.form.CorpId" placeholder="dingxxxxxxxx" maxlength="120"></el-input></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="应用 AgentId"><el-input v-model="attDevDlg.form.AgentId" placeholder="可选" maxlength="80"></el-input></el-form-item></el-col>
+        </el-row>
+        <el-form-item label="AppKey / Client ID" required><el-input v-model="attDevDlg.form.AppKey" placeholder="企业内部应用 AppKey" maxlength="160"></el-input></el-form-item>
+        <el-form-item label="AppSecret" required><el-input v-model="attDevDlg.form.AppSecret" type="password" show-password :placeholder="attDevDlg.form.Id && attDevDlg.form.HasAppSecret ? '留空表示不修改' : '企业内部应用 AppSecret'"></el-input></el-form-item>
+        <el-alert title="需在钉钉开放平台为应用申请“考勤数据读权限”。员工档案中的设备工号请填写对应钉钉 UserId。"
+          type="warning" :closable="false" show-icon style="margin:0 0 14px 102px;width:calc(100% - 102px)"></el-alert>
+      </template>
+
+      <template v-if="attDevDlg.form.Provider!=='dingtalk'">
+        <el-form-item label="设备接入密钥">
+          <el-input v-model="attDevDlg.form.IngestKey" readonly>
+            <template #append>
+              <el-button @click="copy(attDevDlg.form.IngestKey)">复制</el-button>
+              <el-button v-if="attDevDlg.form.Id" @click="rotateAttKey">重置</el-button>
+            </template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="服务端地址">
+          <div style="display:flex;gap:8px;width:100%">
+            <el-select v-model="attServerBase" style="flex:1">
+              <el-option v-for="base in attServerUrls" :key="base" :label="base" :value="base"></el-option>
+            </el-select>
+            <el-button @click="copy(attEndpoint(attDevDlg.form))">复制完整地址</el-button>
+          </div>
+          <div class="code" style="width:100%;margin-top:5px;font-size:11px">{{ attEndpoint(attDevDlg.form) }}</div>
+        </el-form-item>
+        <div style="font-size:11px;color:#94a3b8;padding:0 0 12px 102px;line-height:1.65">
+          <template v-if="attDevDlg.form.Provider==='zkteco'">中控设备配置 PUSH / ADMS：服务器地址和端口使用上方地址，设备 SN 必须与这里一致。</template>
+          <template v-else-if="attDevDlg.form.Mode==='push'">海康设备或第三方网关向该地址 POST JSON，并在请求头加入 X-Device-Key。兼容 records、InfoList、AcsEvent 等结构。</template>
+          <template v-else>服务端使用设备账号直接查询海康 ISAPI 考勤事件，无需给设备开放公网地址。</template>
+        </div>
+      </template>
+
+      <el-row :gutter="12">
+        <el-col :span="8"><el-form-item label="启用"><el-switch v-model="attDevDlg.form.Enabled"></el-switch></el-form-item></el-col>
+        <el-col :span="16"><el-form-item label="备注"><el-input v-model="attDevDlg.form.Note" maxlength="200" placeholder="使用部门 / 维护说明"></el-input></el-form-item></el-col>
+      </el-row>
+    </el-form>
+    <template #footer>
+      <el-button @click="attDevDlg.visible=false">取消</el-button>
+      <el-button type="primary" :loading="attDevDlg.saving" @click="saveAttDevice">保存</el-button>
+    </template>
+  </el-drawer>
+
+  <!-- 监控设备信息 -->
+  <el-drawer v-model="cameraDlg.visible"
+    :title="(cameraDlg.form.Id ? '编辑' : '添加') + (cameraDlg.form.DeviceType === 'recorder' ? '录像机' : 'IP 摄像头')"
+    direction="rtl" size="min(680px, 100vw)" :close-on-click-modal="false" append-to-body>
+    <el-form label-width="104px">
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="设备类型" required>
+            <el-select v-model="cameraDlg.form.DeviceType" style="width:100%" @change="monitorTypeChanged">
+              <el-option label="录像机" value="recorder"></el-option>
+              <el-option label="IP 摄像头" value="camera"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="设备品牌" required>
+            <el-select v-model="cameraDlg.form.Brand" style="width:100%" @change="monitorBrandChanged">
+              <el-option label="海康威视" value="hikvision"></el-option>
+              <el-option label="大华" value="dahua"></el-option>
+              <el-option label="TP-Link" value="tplink"></el-option>
+              <el-option label="宇视" value="uniview"></el-option>
+              <el-option label="华为" value="huawei"></el-option>
+              <el-option label="通用 / 其他" value="generic"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12"><el-form-item label="设备名称" required><el-input v-model="cameraDlg.form.Name" placeholder="如：一号仓库录像机" maxlength="60"></el-input></el-form-item></el-col>
+        <el-col :span="12"><el-form-item label="安装位置"><el-input v-model="cameraDlg.form.Location" placeholder="如：一厂区东门" maxlength="100"></el-input></el-form-item></el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="监控分组">
+            <el-select v-model="cameraDlg.form.GroupId" clearable placeholder="未分组" style="width:100%">
+              <el-option v-for="group in cameraGroups" :key="group.Id" :label="group.Name" :value="group.Id"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="上级录像机">
+            <el-select v-model="cameraDlg.form.ParentId" clearable filterable placeholder="可选" style="width:100%">
+              <el-option v-for="device in cameraParentOptions" :key="device.Id" :label="device.Name" :value="device.Id"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="8">
+          <el-form-item label="协议" label-width="54px">
+            <el-select v-model="cameraDlg.form.Protocol" style="width:100%" @change="monitorProtocolChanged">
+              <el-option label="RTSP" value="rtsp"></el-option>
+              <el-option label="RTSPS" value="rtsps"></el-option>
+              <el-option label="HTTP（插件）" value="http"></el-option>
+              <el-option label="HTTPS（插件）" value="https"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+        <el-col :span="10"><el-form-item label="IP / 域名" required><el-input v-model="cameraDlg.form.Host" placeholder="192.168.1.64" maxlength="255"></el-input></el-form-item></el-col>
+        <el-col :span="6"><el-form-item label="端口" label-width="54px"><el-input-number v-model="cameraDlg.form.Port" :min="1" :max="65535" :controls="false" style="width:100%"></el-input-number></el-form-item></el-col>
+      </el-row>
+      <el-row v-if="isHikvisionPlugin(cameraDlg.form)" :gutter="12">
+        <el-col :span="8"><el-form-item label="通道号"><el-input v-model="cameraDlg.form.Channel" placeholder="1" maxlength="30"></el-input></el-form-item></el-col>
+        <el-col :span="16">
+          <el-form-item label="码流">
+            <el-select v-model="cameraDlg.form.StreamType" style="width:100%">
+              <el-option label="主码流" value="main"></el-option>
+              <el-option label="子码流" value="sub"></el-option>
+            </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-form-item label="登录账号">
+        <el-row :gutter="12" style="width:100%">
+          <el-col :span="12"><el-input v-model="cameraDlg.form.Username" autocomplete="off" placeholder="设备登录账号" maxlength="100"></el-input></el-col>
+          <el-col :span="12"><el-input v-model="cameraDlg.form.Password" type="password" show-password autocomplete="new-password" :placeholder="cameraDlg.form.Id && cameraDlg.form.HasPassword ? '已保存，留空不修改' : '设备登录密码'"></el-input></el-col>
+        </el-row>
+      </el-form-item>
+      <el-form-item v-if="cameraDlg.form.DeviceType === 'recorder'" label="录像通道数">
+        <el-input-number v-model="cameraDlg.form.ChannelCount" :min="0" :max="1024" :controls="false" style="width:180px"></el-input-number>
+      </el-form-item>
+      <el-row v-if="cameraDlg.form.DeviceType === 'camera' && !isHikvisionPlugin(cameraDlg.form)" :gutter="12">
+        <el-col :span="8"><el-form-item label="通道号"><el-input v-model="cameraDlg.form.Channel" placeholder="1" maxlength="30"></el-input></el-form-item></el-col>
+        <el-col :span="16">
+          <el-form-item label="视频路径">
+            <el-input v-model="cameraDlg.form.StreamPath" placeholder="/Streaming/Channels/101">
+              <template #append><el-button @click="applyMonitorTemplate">套用模板</el-button></template>
+            </el-input>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-form-item v-if="cameraDlg.form.DeviceType === 'camera' && !isHikvisionPlugin(cameraDlg.form)" label="完整地址">
+        <span class="code" style="width:100%;word-break:break-all">{{ cameraAddress(cameraDlg.form) || '—' }}</span>
+      </el-form-item>
+      <div v-if="isHikvisionPlugin(cameraDlg.form)" class="code" style="margin:0 0 16px 104px;padding:8px 10px;line-height:1.7">
+        I_Login(IP, {{ cameraDlg.form.Protocol === 'https' ? 2 : 1 }}, {{ cameraDlg.form.Port || 80 }}, 账号, 密码)<br>
+        I_StartRealPlay({ iChannelID: {{ Number(cameraDlg.form.Channel) || 1 }}, iStreamType: {{ cameraDlg.form.StreamType === 'sub' ? 2 : 1 }} })<br>
+        RTSP 端口由海康插件通过 ISAPI 自动识别
+      </div>
+      <el-row :gutter="12">
+        <el-col :span="6"><el-form-item label="启用"><el-switch v-model="cameraDlg.form.Enabled"></el-switch></el-form-item></el-col>
+        <el-col :span="18"><el-form-item label="备注"><el-input v-model="cameraDlg.form.Note" maxlength="200" placeholder="型号、维护说明等"></el-input></el-form-item></el-col>
+      </el-row>
+    </el-form>
+    <template #footer>
+      <el-button @click="cameraDlg.visible=false">取消</el-button>
+      <el-button type="primary" :loading="cameraDlg.saving" @click="saveMonitorDevice">保存</el-button>
+    </template>
+  </el-drawer>
+
+  <!-- 监控分组管理 -->
+  <el-dialog v-model="cameraGroupDlg.visible" title="监控分组管理" width="520px" :close-on-click-modal="false">
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <el-input v-model="cameraGroupDlg.name" placeholder="输入分组名称，如：一号厂区" maxlength="60" @keyup.enter="addMonitorGroup"></el-input>
+      <el-button type="primary" :loading="cameraGroupDlg.saving" @click="addMonitorGroup">添加分组</el-button>
+    </div>
+    <el-table :data="cameraGroups" size="small" empty-text="暂无监控分组">
+      <el-table-column prop="Name" label="分组名称" min-width="180"></el-table-column>
+      <el-table-column prop="DeviceCount" label="设备数" width="80" align="center"></el-table-column>
+      <el-table-column label="操作" width="135">
+        <template #default="{row}">
+          <el-button size="small" type="primary" link @click="renameMonitorGroup(row)">重命名</el-button>
+          <el-popconfirm title="删除分组？分组内设备会保留并变为未分组。" @confirm="deleteMonitorGroup(row.Id)">
+            <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </el-table>
+    <template #footer><el-button @click="cameraGroupDlg.visible=false">关闭</el-button></template>
+  </el-dialog>
+
+</div>

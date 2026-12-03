@@ -1,0 +1,63 @@
+        <!-- ---------- 系统信息配置 ---------- -->
+        </template>
+        <!-- ---------- 摄像头信息配置 ---------- -->
+        <template v-if="page==='camera'">
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><VideoCamera/></el-icon>录像机与摄像头</h3>
+              <div>
+                <el-button size="small" @click="cameraGroupDlg.visible=true">分组管理</el-button>
+                <el-button size="small" type="primary" @click="openMonitorDevice('recorder')"><el-icon><Plus/></el-icon>添加录像机</el-button>
+                <el-button size="small" type="success" @click="openMonitorDevice('camera')"><el-icon><Plus/></el-icon>添加摄像头</el-button>
+              </div>
+            </div>
+            <el-alert title="客户端采用海康 Web 插件版 SDK。登录设备后通过 ISAPI 自动识别 RTSP 端口，不依赖 WebSocket。" type="info"
+              :closable="false" show-icon style="margin-bottom:12px"></el-alert>
+            <div style="font-size:12px;color:#64748b;margin:-4px 0 12px">
+              SDK 参数：IP + HTTP/HTTPS 端口 + 账号密码 + 通道 + 主/子码流
+              <el-link type="primary" href="https://open.hikvision.com/fileserver/resourcedocsonline/Web3.2_%E6%8E%A7%E4%BB%B6%E5%BC%80%E5%8F%91%E5%8C%85%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97_20201102163345.pdf" target="_blank">官方开发指南</el-link>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+              <span style="color:#64748b">监控分组</span>
+              <el-select v-model="cameraFilterGroup" clearable placeholder="全部分组" style="width:220px">
+                <el-option v-for="group in cameraGroups" :key="group.Id" :label="group.Name + '（' + group.DeviceCount + '）'" :value="group.Id"></el-option>
+              </el-select>
+              <el-button text @click="loadMonitorDevices">刷新</el-button>
+            </div>
+            <el-table :data="filteredCameraDevices" v-loading="cameraLoading" size="small" empty-text="暂无录像机或摄像头信息">
+              <el-table-column label="类型" width="92">
+                <template #default="{row}"><el-tag size="small" :type="monitorTypeTag(row.DeviceType)" effect="plain">{{ monitorTypeLabel(row.DeviceType) }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Name" label="设备名称" min-width="150"></el-table-column>
+              <el-table-column label="品牌" width="105">
+                <template #default="{row}">{{ monitorBrandLabel(row.Brand) }}</template>
+              </el-table-column>
+              <el-table-column label="分组 / 上级设备" min-width="150">
+                <template #default="{row}">
+                  <div>{{ row.GroupName || '未分组' }}</div>
+                  <div v-if="row.ParentName" style="font-size:11px;color:#94a3b8">上级：{{ row.ParentName }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column prop="Location" label="安装位置" min-width="120">
+                <template #default="{row}">{{ row.Location || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="接入地址" min-width="260" show-overflow-tooltip>
+                <template #default="{row}"><span class="code">{{ row.Address || '—' }}</span></template>
+              </el-table-column>
+              <el-table-column label="通道" width="90" align="center">
+                <template #default="{row}">{{ monitorChannelText(row) }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="82" align="center">
+                <template #default="{row}"><el-tag size="small" :type="row.Enabled ? 'success' : 'info'">{{ row.Enabled ? '启用' : '停用' }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="操作" width="115" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" type="primary" link @click="openMonitorDevice(row.DeviceType, row)">编辑</el-button>
+                  <el-popconfirm title="删除该设备信息？" @confirm="deleteMonitorDevice(row.Id)">
+                    <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
+                  </el-popconfirm>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </template>

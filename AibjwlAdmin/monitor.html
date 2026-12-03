@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智染云 ERP · 视频监控</title>
+  <script src="hik-plugin/jquery-4.1.0.min.js"></script>
+  <link rel="stylesheet" href="vendor/element-plus.css">
+<link rel="stylesheet" href="assets/css/common.css">
+<link rel="stylesheet" href="monitor/monitor.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <div class="page">
+    <header class="topbar">
+      <div class="title-wrap">
+        <h1 class="title">视频监控</h1>
+        <div class="subtitle">服务端设备配置 · 实时预览(单画面 / 2 / 4 / 9 分屏) · 录像回放</div>
+      </div>
+      <div class="top-actions">
+        <span class="status-pill" role="status" aria-atomic="true"><i></i>{{ cameras.length }} 个设备可用</span>
+        <button class="icon-btn" type="button" title="刷新设备和播放器" aria-label="刷新设备和播放器" @click="refreshAll">
+          <el-icon><Refresh/></el-icon>
+        </button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="panel aside" aria-label="监控设备列表">
+        <div class="aside-head">
+          <div class="search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+            </svg>
+            <input v-model.trim="keyword" type="search" placeholder="搜索名称或安装位置" aria-label="搜索监控设备">
+          </div>
+        </div>
+        <div v-if="loading" class="loading-wrap"><el-icon class="is-loading"><Loading/></el-icon></div>
+        <div v-else-if="!filteredGroups.length" class="empty-list">
+          暂无可用海康监控设备<br>请先在服务端「摄像头信息」中启用设备
+        </div>
+        <div v-else class="camera-list">
+          <section v-for="group in filteredGroups" :key="group.name">
+            <div class="group-title">{{ group.name }}</div>
+            <button v-for="camera in group.items" :key="camera.Id" type="button" class="camera-item"
+              :class="{ active: selectedId === camera.Id }" @click="selectCamera(camera)">
+              <span class="camera-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>
+                </svg>
+              </span>
+              <span class="camera-copy">
+                <span class="camera-name">{{ camera.Name }}</span>
+                <span class="camera-meta">{{ camera.Location || '未填写位置' }} · {{ channelText(camera) }}</span>
+              </span>
+            </button>
+          </section>
+        </div>
+      </aside>
+
+      <main class="panel main-panel">
+        <div class="main-head">
+          <div class="selected-title">
+            <strong>{{ selectedCamera ? selectedCamera.Name : '请选择监控设备' }}</strong>
+            <span>{{ selectedCamera ? deviceSummary(selectedCamera) : '设备信息由服务端统一配置' }}</span>
+          </div>
+          <div class="split-tabs" role="group" aria-label="分屏布局">
+            <button v-for="n in [1, 2, 4, 9]" :key="n" type="button" class="split-tab"
+              :class="{ active: split === n }" :disabled="mode === 'playback' && n !== 1"
+              :title="mode === 'playback' && n !== 1 ? '录像回放仅支持单画面' : ''"
+              @click="setSplit(n)">{{ n === 1 ? '单画面' : n + ' 分屏' }}</button>
+          </div>
+          <div class="mode-tabs" role="tablist" aria-label="播放模式">
+            <button type="button" class="mode-tab" :class="{ active: mode === 'live' }" role="tab"
+              :aria-selected="mode === 'live'" @click="setMode('live')">实时预览</button>
+            <button type="button" class="mode-tab" :class="{ active: mode === 'playback' }" role="tab"
+              :aria-selected="mode === 'playback'" @click="setMode('playback')">录像回放</button>
+          </div>
+        </div>
+
+        <div v-if="pageMessage" class="notice" role="alert">{{ pageMessage }}</div>
+
+        <div class="player-shell">
+          <iframe v-if="playerSrc" id="hikPlayerFrame" :key="playerKey" ref="playerFrame" class="player-frame"
+            :src="playerSrc" title="海康视频播放器" allow="fullscreen" @load="onFrameLoad"></iframe>
+          <div v-if="mode === 'live' && split > 1" class="grid-guide" :class="'split-' + split" aria-hidden="true">
+            <div v-for="i in slotCount" :key="i" class="guide-cell"><span>窗口 {{ i }}</span></div>
+          </div>
+          <div v-if="!videoStarted" class="player-placeholder">
+            <span class="stage-corner tl"></span>
+            <span class="stage-corner tr"></span>
+            <span class="stage-corner bl"></span>
+            <span class="stage-corner br"></span>
+            <span class="stage-scanline"></span>
+            <div class="stage-badge"><i></i> CH {{ activeSlot + 1 }} · NO SIGNAL</div>
+            <div class="stage-icon">
+              <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="7" y="21" width="35" height="25" rx="4"/>
+                <path d="M42 28l13-7v24l-13-7"/>
+                <path d="M17 46v7h16v-7"/>
+                <circle cx="24.5" cy="33.5" r="6.5"/>
+              </svg>
+            </div>
+            <div class="stage-title">{{ selectedCamera ? '视频尚未开始' : '请为当前窗口选择监控设备' }}</div>
+            <span v-if="mode === 'playback'" class="stage-sub">选择录像日期和时间范围，再点击「开始回放」。</span>
+            <span v-else-if="split > 1" class="stage-sub">在下方窗口条选中窗口，点左侧设备分配；再点「全部开始预览」。</span>
+            <span v-else class="stage-sub">点击「开始预览」连接设备实时画面。</span>
+            <div class="stage-watermark">智染云 ERP · VIDEO MONITOR</div>
+          </div>
+          <div v-if="playerStatus" class="player-status" :class="{ error: playerError }" role="status" aria-live="polite">
+            {{ playerStatus }}
+          </div>
+        </div>
+
+        <div v-if="mode === 'live' && split > 1" class="slot-tip">
+          分屏模式：先点击窗口卡片选中，再点左侧设备列表分配；同一设备可占多个窗口（用下方通道切换）。
+        </div>
+        <div v-if="mode === 'live' && split > 1" class="slot-bar">
+          <button v-for="i in slotCount" :key="i" type="button" class="slot-card"
+            :class="{ active: activeSlot === i - 1, playing: slots[i - 1].playing, error: !!slots[i - 1].error }"
+            @click="activeSlot = i - 1">
+            <span class="slot-no">{{ i }}</span>
+            <span class="slot-body">
+              <strong>{{ slotName(slots[i - 1]) }}</strong>
+              <small>{{ slotSub(slots[i - 1]) }}</small>
+            </span>
+            <span v-if="slots[i - 1].playing" class="slot-dot" title="预览中"></span>
+            <span v-if="slots[i - 1].cameraId" class="slot-clear" role="button" tabindex="0"
+              title="清除该窗口设备" @click.stop="clearSlot(i - 1)" @keydown.enter.stop="clearSlot(i - 1)">×</span>
+          </button>
+        </div>
+
+        <div class="controls">
+          <template v-if="mode === 'live'">
+            <div v-if="selectedCamera && selectedCamera.ChannelCount > 1" class="control">
+              <label for="monitor-channel">{{ split > 1 ? '窗口 ' + (activeSlot + 1) + ' 通道' : '通道' }}</label>
+              <select id="monitor-channel" v-model.number="slots[activeSlot].channel">
+                <option v-for="n in selectedCamera.ChannelCount" :key="n" :value="n">通道 {{ n }}</option>
+              </select>
+            </div>
+            <div class="controls-spacer"></div>
+            <button type="button" class="primary-btn" :disabled="starting" @click="startPlayback">
+              {{ starting ? '连接中…' : (split > 1 ? '全部开始预览' : '开始预览') }}
+            </button>
+            <button type="button" class="secondary-btn" :disabled="!videoStarted" @click="stopPlayback">
+              {{ split > 1 ? '全部停止' : '停止预览' }}
+            </button>
+          </template>
+          <template v-else>
+            <div class="control">
+              <label for="monitor-date">录像日期</label>
+              <input id="monitor-date" v-model="playback.date" type="date">
+            </div>
+            <div class="control">
+              <label for="monitor-start">开始时间</label>
+              <input id="monitor-start" v-model="playback.start" type="time">
+            </div>
+            <div class="control">
+              <label for="monitor-end">结束时间</label>
+              <input id="monitor-end" v-model="playback.end" type="time">
+            </div>
+            <div class="control">
+              <label for="monitor-speed">倍速</label>
+              <select id="monitor-speed" v-model.number="playback.speed" @change="changeSpeed">
+                <option :value="1">1×</option><option :value="2">2×</option>
+                <option :value="4">4×</option><option :value="8">8×</option>
+              </select>
+            </div>
+            <div class="control" v-if="selectedCamera && selectedCamera.ChannelCount > 1">
+              <label for="monitor-playback-channel">通道</label>
+              <select id="monitor-playback-channel" v-model.number="slots[activeSlot].channel">
+                <option v-for="n in selectedCamera.ChannelCount" :key="n" :value="n">通道 {{ n }}</option>
+              </select>
+            </div>
+            <div class="controls-spacer"></div>
+            <button type="button" class="primary-btn" :disabled="!selectedCamera || starting" @click="startPlayback">
+              {{ starting ? '连接中…' : '开始回放' }}
+            </button>
+            <button type="button" class="danger-btn" :disabled="!videoStarted" @click="stopPlayback">停止</button>
+          </template>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/vue.global.prod.js"></script>
+<script src="vendor/element-plus.full.min.js"></script>
+<script src="vendor/element-plus-zh-cn.min.js"></script>
+<script src="vendor/element-plus-icons.iife.min.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="monitor/monitor-app.js"></script>
+</body>
+</html>

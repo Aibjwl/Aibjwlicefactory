@@ -1,0 +1,15 @@
+{
+  "_说明": "流程卡登记终端配置。serverUrl 为 ERP 服务端地址，deviceKey 必须与服务端设备密钥一致；serial 配置 RS232 称重仪表。",
+  "serverUrl": "http://127.0.0.1:3100",
+  "deviceKey": "dyeerp-att-2026",
+  "stationName": "流程卡登记终端",
+  "serial": {
+    "enabled": false,
+    "path": "",
+    "baudRate": 9600,
+    "dataBits": 8,
+    "stopBits": 1,
+    "parity": "none",
+    "unit": "kg"
+  }
+}

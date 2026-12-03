@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin:0; height:100%; background:#0c1730; font-family:"PingFang SC","Microsoft YaHei",sans-serif; overflow:hidden; user-select:none; }
+  * { box-sizing:border-box; }
+  body {
+    --shell:#0c1730; --panel:#101d38; --text:#edf3ff; --sub:#94a8c8; --muted:#647894;
+    --line:rgba(148,163,184,.18); --soft:rgba(148,163,184,.08); --chip:rgba(37,99,235,.16);
+    --step:#c6d3e9; --track:rgba(255,255,255,.09); --ghost:rgba(148,163,184,.12);
+    --brand:linear-gradient(160deg,rgba(20,25,58,.76),rgba(30,58,146,.58)),url('vendor/factory-bg.jpg') center/cover no-repeat #1e2a5a;
+  }
+  body.skin-light {
+    background:#f2f6fd;
+    --shell:#f2f6fd; --panel:#ffffff; --text:#17233a; --sub:#64748b; --muted:#94a3b8;
+    --line:#e3eaf5; --soft:#f6f9fe; --chip:#edf4ff; --step:#3c4c66;
+    --track:#e7edf7; --ghost:#f2f5fa;
+    --brand:linear-gradient(160deg,rgba(255,255,255,.9),rgba(225,237,255,.8)),url('vendor/factory-bg-light.jpg') center/cover no-repeat #eaf1fc;
+  }
+  .boot { position:absolute; inset:0; border-radius:18px; overflow:hidden; transition:opacity .45s; }
+  .boot.fade { opacity:0; pointer-events:none; }
+  .shell { width:100%; height:100%; display:flex; overflow:hidden; border-radius:18px; background:var(--shell);
+    box-shadow:0 12px 38px rgba(2,8,23,.34); }
+
+  .brand { width:38%; min-width:286px; flex-shrink:0; position:relative; padding:34px 30px 26px;
+    background:var(--brand); color:#fff; display:flex; flex-direction:column; }
+  body.skin-light .brand { color:#17233a; }
+  .brand::after { content:""; position:absolute; width:260px; height:260px; border-radius:50%;
+    right:-120px; top:-100px; background:radial-gradient(circle,rgba(96,165,250,.26),transparent 68%); pointer-events:none; }
+  .brand-logo { width:56px; height:56px; object-fit:contain; animation:pulse 2.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.05)} }
+  .brand h1 { margin:15px 0 0; font-size:23px; letter-spacing:1px; }
+  .brand-slogan { margin-top:5px; font-size:12px; opacity:.78; }
+  .brand-points { margin-top:auto; display:flex; flex-direction:column; gap:8px; font-size:11px; opacity:.86; }
+  .brand-point { display:flex; align-items:center; gap:7px; }
+  .brand-point i { width:6px; height:6px; border-radius:50%; background:#5eead4; box-shadow:0 0 7px rgba(94,234,212,.75); }
+  body.skin-light .brand-point i { background:#2563eb; box-shadow:0 0 7px rgba(37,99,235,.38); }
+
+  .panel { flex:1; min-width:0; position:relative; background:var(--panel); color:var(--text); display:flex; flex-direction:column; }
+  .drag { position:absolute; top:0; left:0; right:0; height:42px; -webkit-app-region:drag; z-index:10; }
+  .winbtns { position:absolute; top:8px; right:10px; z-index:13; display:flex; gap:4px; -webkit-app-region:no-drag; }
+  .winbtn { width:30px; height:30px; display:flex; align-items:center; justify-content:center; border-radius:7px;
+    color:var(--sub); font-size:13px; cursor:pointer; -webkit-app-region:no-drag; }
+  .winbtn:hover { background:var(--soft); color:var(--text); }
+  .winbtn.close:hover { background:#ef4444; color:#fff; }
+  .top-tools { position:absolute; top:10px; right:80px; z-index:13; display:flex; align-items:center; gap:6px; -webkit-app-region:no-drag; }
+  .theme-switch { display:flex; padding:2px; border-radius:8px; border:1px solid var(--line); background:var(--soft); -webkit-app-region:no-drag; }
+  .theme-btn { height:24px; padding:0 9px; border:0; border-radius:6px; background:transparent; color:var(--sub);
+    font:600 11px/1 "Microsoft YaHei",sans-serif; cursor:pointer; -webkit-app-region:no-drag; }
+  .theme-btn.active { color:#fff; background:#2563eb; box-shadow:0 2px 8px rgba(37,99,235,.28); }
+  body.skin-light .theme-btn:not(.active):hover { background:#eaf1fb; color:#2563eb; }
+
+  .panel-body { flex:1; min-height:0; overflow-y:auto; padding:46px 24px 16px 26px; }
+  .panel-body::-webkit-scrollbar { width:5px; }
+  .panel-body::-webkit-scrollbar-thumb { background:var(--line); border-radius:3px; }
+  .eyebrow { color:#60a5fa; font-size:9px; font-weight:700; letter-spacing:1.8px; }
+  .title-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:3px; }
+  .title-row h2 { margin:0; font-size:20px; line-height:1.25; letter-spacing:.3px; }
+  .overall { font-size:10px; color:#93c5fd; background:var(--chip); border:1px solid rgba(96,165,250,.2);
+    border-radius:999px; padding:3px 8px; white-space:nowrap; }
+  .overall.ok { color:#34d399; border-color:rgba(52,211,153,.24); background:rgba(52,211,153,.1); }
+  .overall.fail { color:#f87171; border-color:rgba(248,113,113,.24); background:rgba(248,113,113,.1); }
+  .status-line { color:var(--sub); font-size:11px; line-height:1.5; margin:5px 0 12px; }
+
+  .boot-steps { display:flex; flex-direction:column; gap:3px; }
+  .boot-step { min-height:26px; display:flex; align-items:center; gap:9px; border-radius:7px; padding:3px 8px;
+    color:var(--step); font-size:11.5px; background:transparent; transition:background .18s; }
+  .boot-step.fail { background:rgba(248,113,113,.07); }
+  .boot-step.fail .txt { color:#f87171; }
+  .boot-ico { width:16px; height:16px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .boot-ico .dot { width:6px; height:6px; border-radius:50%; background:var(--muted); display:block; }
+  .txt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .spin { animation:rot 1s linear infinite; }
+  @keyframes rot { to { transform:rotate(360deg); } }
+
+  .boot-bar { margin-top:10px; height:3px; background:var(--track); border-radius:3px; overflow:hidden; }
+  .boot-bar-fill { width:0; height:100%; border-radius:3px; background:linear-gradient(90deg,#60a5fa,#2563eb);
+    transition:width .38s ease; }
+
+  .url-line { display:none; margin-top:9px; color:#93c5fd; font:10px/1.45 Consolas,monospace; word-break:break-all; }
+  .url-line.show { display:block; }
+  .hint { display:none; margin-top:8px; color:#fbbf24; font-size:10.5px; line-height:1.5; }
+  .hint.show { display:block; }
+  .tips { display:none; margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--soft); }
+  .tips.show { display:block; }
+  .tips-title { color:var(--text); font-size:10px; font-weight:700; margin-bottom:3px; }
+  .tip { display:flex; gap:6px; color:var(--sub); font-size:10px; line-height:1.55; }
+  .tip .no { color:#60a5fa; font-weight:700; }
+  .tip code { color:#60a5fa; background:var(--chip); padding:0 3px; border-radius:3px; }
+
+  .actbox { display:none; margin-top:8px; padding:10px 11px; border:1px solid var(--line); border-radius:9px; background:var(--soft); }
+  .actbox.show { display:block; }
+  .actbox-title { display:flex; align-items:center; gap:6px; color:var(--text); font-size:11px; font-weight:700; margin-bottom:7px; }
+  .lic-ico { width:14px; height:14px; flex-shrink:0; }
+  .act-error { display:none; color:#fbbf24; background:rgba(245,158,11,.09); border:1px solid rgba(245,158,11,.2);
+    border-radius:6px; padding:5px 7px; margin-bottom:7px; font-size:10px; line-height:1.5; }
+  .act-error.show { display:block; }
+  .mc-row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  .mc-code { flex:1; color:#60a5fa; font:10.5px/1.4 Consolas,monospace; letter-spacing:.25px; text-align:center;
+    background:var(--chip); border:1px solid rgba(96,165,250,.24); border-radius:6px; padding:5px 7px; user-select:all; }
+  .mc-copy { width:30px; height:28px; border-radius:6px; border:1px solid var(--line); background:transparent; color:var(--sub);
+    font:10px "Microsoft YaHei",sans-serif; cursor:pointer; }
+  .mc-copy:hover { color:#60a5fa; border-color:rgba(96,165,250,.4); }
+  .serial-input { width:100%; height:30px; border-radius:7px; border:1px solid var(--line); background:var(--panel);
+    color:var(--text); padding:0 9px; outline:none; text-align:center; font:10.5px Consolas,monospace; }
+  .serial-input:focus { border-color:#3b82f6; box-shadow:0 0 0 2px rgba(59,130,246,.2); }
+  .serial-input::placeholder { color:var(--muted); font-family:"Microsoft YaHei",sans-serif; }
+  .act-tip { color:var(--sub); font-size:9.5px; line-height:1.45; margin:6px 0 7px; }
+  .act-tip b { color:var(--text); }
+
+  .foot { display:none; justify-content:center; gap:7px; margin-top:10px; }
+  .foot.show { display:flex; }
+  .actbox .foot { margin-top:3px; }
+  .btn { height:29px; padding:0 12px; border:0; border-radius:7px; cursor:pointer; display:inline-flex; align-items:center;
+    justify-content:center; gap:5px; font:600 11px "Microsoft YaHei",sans-serif; -webkit-app-region:no-drag; }
+  .btn:active { transform:scale(.98); }
+  .btn.primary { color:#fff; background:linear-gradient(135deg,#3b82f6,#2563eb); box-shadow:0 3px 10px rgba(37,99,235,.28); }
+  .btn.primary:hover { filter:brightness(1.08); }
+  .btn.ghost { color:var(--text); background:var(--ghost); border:1px solid var(--line); }
+  .btn.ghost:hover { color:#2563eb; border-color:rgba(37,99,235,.38); }
+  .btn svg { width:12px; height:12px; }
+
+  .config-mask { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center;
+    padding:20px; background:rgba(3,9,24,.62); backdrop-filter:blur(3px); }
+  .config-mask.show { display:flex; }
+  .config-dialog { width:500px; max-width:100%; max-height:calc(100vh - 40px); border-radius:14px; overflow:hidden; color:var(--text);
+    background:var(--panel); border:1px solid var(--line); box-shadow:0 20px 55px rgba(1,6,20,.45);
+    display:flex; flex-direction:column; animation:configIn .18s ease-out; }
+  @keyframes configIn { from { opacity:0; transform:translateY(8px) scale(.98); } }
+  .config-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:18px 20px 12px; }
+  .config-title { display:flex; align-items:center; gap:10px; font-size:16px; font-weight:700; }
+  .config-title-ico { width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center;
+    color:#60a5fa; background:var(--chip); border:1px solid rgba(96,165,250,.2); }
+  .config-title-ico svg { width:18px; height:18px; }
+  .config-close { width:28px; height:28px; border:0; border-radius:7px; background:transparent; color:var(--sub);
+    cursor:pointer; font-size:18px; line-height:1; }
+  .config-close:hover { color:var(--text); background:var(--soft); }
+  .config-body { padding:0 20px 18px; overflow-y:auto; }
+  .config-desc { color:var(--sub); font-size:11px; line-height:1.65; margin:0 0 15px; }
+  .config-section { display:flex; align-items:center; gap:7px; color:var(--text); font-size:11px; font-weight:700; margin-bottom:9px; }
+  .config-section::before { content:""; width:3px; height:12px; border-radius:2px; background:#3b82f6; }
+  .config-divider { height:1px; background:var(--line); margin:15px 0; }
+  .config-label { display:block; color:var(--text); font-size:11px; font-weight:700; margin-bottom:7px; }
+  .config-input { width:100%; height:38px; border-radius:8px; border:1px solid var(--line); background:var(--soft);
+    color:var(--text); padding:0 11px; outline:none; font:12px Consolas,"Microsoft YaHei",monospace; user-select:text; }
+  .config-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,.16); }
+  .config-input.invalid { border-color:#ef4444; box-shadow:0 0 0 3px rgba(239,68,68,.12); }
+  .config-input::placeholder { color:var(--muted); }
+  .config-help { color:var(--muted); font-size:10px; line-height:1.55; margin-top:6px; }
+  .config-machine-row { display:flex; align-items:center; gap:7px; margin-bottom:12px; }
+  .config-machine-code { flex:1; min-width:0; padding:9px 10px; border-radius:7px; color:#60a5fa;
+    background:var(--chip); border:1px solid rgba(96,165,250,.22); font:11px/1.4 Consolas,monospace;
+    letter-spacing:.3px; text-align:center; user-select:all; }
+  .config-copy { width:48px; height:34px; border-radius:7px; border:1px solid var(--line); background:transparent;
+    color:var(--sub); font:10px "Microsoft YaHei",sans-serif; cursor:pointer; }
+  .config-copy:hover { color:#60a5fa; border-color:rgba(96,165,250,.4); }
+  .config-serial { text-align:center; }
+  .config-error { display:none; color:#f87171; font-size:10.5px; line-height:1.5; margin-top:7px; }
+  .config-error.show { display:block; }
+  .config-foot { display:flex; justify-content:flex-end; gap:8px; padding:13px 20px; border-top:1px solid var(--line);
+    background:var(--soft); flex-shrink:0; }
+  .config-foot .btn { min-width:74px; height:32px; }
+  .config-foot .btn:disabled { opacity:.65; cursor:default; transform:none; }
+</style>
+</head>
+<body class="skin-dark">
+<div class="boot" id="boot">
+  <div class="shell">
+    <aside class="brand">
+      <img src="vendor/logo.png" class="brand-logo" alt="logo">
+      <h1>智染云 ERP</h1>
+      <div class="brand-slogan">印染行业数字化管理平台</div>
+      <div class="brand-points">
+        <div class="brand-point"><i></i><span>安全连接 · 本机授权</span></div>
+        <div class="brand-point"><i></i><span>服务检测 · 数据就绪</span></div>
+        <div class="brand-point"><i></i><span>蓝白主题 · 自动沿用</span></div>
+      </div>
+    </aside>
+
+    <section class="panel">
+      <div class="drag"></div>
+      <div class="top-tools">
+        <div class="theme-switch" aria-label="主题切换">
+          <button class="theme-btn active" data-theme="dark" onclick="selectTheme('dark')">蓝色</button>
+          <button class="theme-btn" data-theme="light" onclick="selectTheme('light')">白色</button>
+        </div>
+      </div>
+      <div class="winbtns">
+        <div class="winbtn" onclick="winAPI.minimize()">─</div>
+        <div class="winbtn close" onclick="winAPI.close()">✕</div>
+      </div>
+
+      <div class="panel-body" id="panelBody">
+        <div class="eyebrow">STARTUP CHECK</div>
+        <div class="title-row">
+          <h2>系统连接检测</h2>
+          <span class="overall" id="overall">启动中</span>
+        </div>
+        <div class="status-line" id="statusText">正在检查运行环境，请稍候…</div>
+
+        <div class="boot-steps">
+          <div class="boot-step" id="st-net"><span class="boot-ico"><i class="dot"></i></span><span class="txt">正在连接服务端…</span></div>
+          <div class="boot-step" id="st-db"><span class="boot-ico"><i class="dot"></i></span><span class="txt">正在连接数据库…</span></div>
+          <div class="boot-step" id="st-upd"><span class="boot-ico"><i class="dot"></i></span><span class="txt">正在检查更新…</span></div>
+          <div class="boot-step" id="st-lic"><span class="boot-ico"><i class="dot"></i></span><span class="txt">正在验证本机授权…</span></div>
+        </div>
+        <div class="boot-bar"><div class="boot-bar-fill" id="bar"></div></div>
+        <div class="url-line" id="urlLine"></div>
+        <div class="tips" id="tips">
+          <div class="tips-title">请确认：</div>
+          <div class="tip"><span class="no">1.</span><span>服务端程序已经启动</span></div>
+          <div class="tip"><span class="no">2.</span><span>网络与防火墙端口正常</span></div>
+          <div class="tip"><span class="no">3.</span><span>服务端地址填写正确</span></div>
+        </div>
+        <div class="hint" id="hint"></div>
+
+        <div class="actbox" id="actbox">
+          <div class="actbox-title">
+            <svg class="lic-ico" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+            本机尚未授权，请激活
+          </div>
+          <div class="act-error" id="actError"></div>
+          <div class="mc-row">
+            <div class="mc-code" id="mcCode">—</div>
+            <button class="mc-copy" title="复制机器码" onclick="copyMC()">复制</button>
+          </div>
+          <input class="serial-input" id="serialInput" placeholder="输入管理员提供的序列号" spellcheck="false" autocomplete="off">
+          <div class="act-tip">把<b>机器码</b>发给管理员生成序列号，再填入上方输入框。</div>
+          <div class="foot show" id="actFoot">
+            <button class="btn primary" onclick="submitSerial()">激活</button>
+            <button class="btn ghost" onclick="winAPI.connAction('quit')">退出</button>
+          </div>
+        </div>
+
+        <div class="foot" id="foot"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="config-mask" id="configMask" aria-hidden="true">
+  <div class="config-dialog" role="dialog" aria-modal="true" aria-labelledby="configTitle">
+    <div class="config-head">
+      <div class="config-title" id="configTitle">
+        <span class="config-title-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>
+          </svg>
+        </span>
+        修改连接与授权
+      </div>
+      <button class="config-close" type="button" title="关闭" aria-label="关闭" onclick="closeConfig()">×</button>
+    </div>
+    <div class="config-body">
+      <p class="config-desc">修改服务端连接和本机授权信息。保存后会自动重新检测连接并验证授权。</p>
+      <div class="config-section">服务器连接</div>
+      <label class="config-label" for="configUrl">服务端地址</label>
+      <input class="config-input" id="configUrl" type="text" spellcheck="false" autocomplete="off"
+        placeholder="例如：http://192.168.50.253:3100">
+      <div class="config-help">支持 http:// 或 https://；未填写协议时自动使用 http://，默认端口为 3100。</div>
+      <div class="config-divider"></div>
+      <div class="config-section">本机授权</div>
+      <label class="config-label">机器码</label>
+      <div class="config-machine-row">
+        <div class="config-machine-code" id="configMachineCode">读取中…</div>
+        <button class="config-copy" id="configCopyMachine" type="button" onclick="copyConfigMachineCode()">复制</button>
+      </div>
+      <label class="config-label" for="configSerial">授权序列号</label>
+      <input class="config-input config-serial" id="configSerial" type="text" maxlength="120" spellcheck="false"
+        autocomplete="off" placeholder="输入管理员提供的序列号">
+      <div class="config-help">序列号由管理员根据上方机器码生成；尚未授权时可留空，稍后重新填写。</div>
+      <div class="config-error" id="configError"></div>
+    </div>
+    <div class="config-foot">
+      <button class="btn ghost" id="configCancel" type="button" onclick="closeConfig()">取消</button>
+      <button class="btn primary" id="configSave" type="button" onclick="saveConfig()">保存并检测</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ICONS = {
+  spin: '<svg class="spin" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round"><path d="M12 3a9 9 0 1 1-9 9"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></svg>',
+  fail: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 15.8h.01"/></svg>',
+  retry: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4.5h4.5"/></svg>',
+  config: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
+  exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+};
+const el = (id) => document.getElementById(id);
+const STEP_IDS = { net:'st-net', db:'st-db', upd:'st-upd', lic:'st-lic' };
+
+function applyTheme(theme) {
+  const value = theme === 'dark' ? 'dark' : 'light';
+  document.body.classList.toggle('skin-light', value === 'light');
+  document.body.classList.toggle('skin-dark', value === 'dark');
+  document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.theme === value));
+}
+function selectTheme(theme) {
+  applyTheme(theme);
+  if (window.winAPI && winAPI.setTheme) winAPI.setTheme(theme).catch(() => {});
+}
+applyTheme(window.winAPI ? winAPI.initialTheme : 'dark');
+if (window.winAPI && winAPI.getTheme) winAPI.getTheme().then(applyTheme).catch(() => {});
+
+function setStepRow(name, st, text) {
+  const row = el(STEP_IDS[name]);
+  if (!row) return;
+  const ico = row.querySelector('.boot-ico');
+  const txt = row.querySelector('.txt');
+  row.classList.toggle('fail', st === 'fail');
+  if (st === 'run') ico.innerHTML = ICONS.spin;
+  else if (st === 'ok') ico.innerHTML = ICONS.ok;
+  else if (st === 'fail') ico.innerHTML = ICONS.fail;
+  else ico.innerHTML = '<i class="dot"></i>';
+  if (text) txt.textContent = text;
+}
+function setOverall(text, cls) {
+  const badge = el('overall');
+  badge.textContent = text;
+  badge.className = 'overall' + (cls ? ' ' + cls : '');
+}
+function hideExtras() {
+  el('urlLine').classList.remove('show');
+  el('tips').classList.remove('show');
+  el('hint').classList.remove('show');
+  el('foot').classList.remove('show');
+  el('foot').innerHTML = '';
+  el('actbox').classList.remove('show');
+  el('actError').classList.remove('show');
+  el('actError').textContent = '';
+}
+function showFailButtons(withRetry) {
+  const btns = [];
+  if (withRetry) btns.push('<button class="btn primary" onclick="winAPI.connAction(\'retry\')">' + ICONS.retry + '重试</button>');
+  btns.push('<button class="btn ghost" onclick="openConfig()">' + ICONS.config + '修改配置</button>');
+  btns.push('<button class="btn ghost" onclick="winAPI.connAction(\'quit\')">' + ICONS.exit + '退出</button>');
+  el('foot').innerHTML = btns.join('');
+  el('foot').classList.add('show');
+}
+
+function setConfigError(message) {
+  const box = el('configError');
+  box.textContent = message || '';
+  box.classList.toggle('show', !!message);
+  el('configUrl').classList.toggle('invalid', !!message);
+}
+
+function openConfig() {
+  const mask = el('configMask');
+  mask.classList.add('show');
+  mask.setAttribute('aria-hidden', 'false');
+  setConfigError('');
+  el('configSave').disabled = true;
+  el('configSave').textContent = '读取中…';
+  winAPI.getConnectionConfig().then((config) => {
+    el('configUrl').value = config && config.serverUrl || '';
+    el('configMachineCode').textContent = config && config.machineCode || '—';
+    el('configSerial').value = config && config.serial || '';
+    el('configSave').disabled = false;
+    el('configSave').textContent = '保存并检测';
+    setTimeout(() => {
+      const input = el('configUrl');
+      input.focus();
+      input.select();
+    }, 30);
+  }).catch(() => {
+    el('configSave').disabled = false;
+    el('configSave').textContent = '保存并检测';
+    setConfigError('读取连接配置失败，请重试');
+  });
+}
+
+function copyConfigMachineCode() {
+  const text = el('configMachineCode').textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => {
+      const btn = el('configCopyMachine');
+      btn.textContent = '已复制';
+      setTimeout(() => btn.textContent = '复制', 1200);
+    }).catch(() => {});
+}
+
+function closeConfig() {
+  const mask = el('configMask');
+  if (el('configSave').disabled) return;
+  mask.classList.remove('show');
+  mask.setAttribute('aria-hidden', 'true');
+  setConfigError('');
+}
+
+function saveConfig() {
+  const input = el('configUrl');
+  const value = input.value.trim();
+  if (!value) {
+    setConfigError('请输入服务端地址');
+    input.focus();
+    return;
+  }
+  setConfigError('');
+  el('configSave').disabled = true;
+  el('configCancel').disabled = true;
+  el('configSave').textContent = '保存中…';
+  winAPI.saveConnectionConfig({
+    serverUrl: value,
+    serial: el('configSerial').value.trim(),
+  }).then((result) => {
+    el('configSave').disabled = false;
+    el('configCancel').disabled = false;
+    el('configSave').textContent = '保存并检测';
+    if (!result || !result.ok) {
+      setConfigError(result && result.message || '保存连接配置失败');
+      return;
+    }
+    input.value = result.serverUrl || value;
+    el('configSerial').value = result.serial || '';
+    closeConfig();
+    winAPI.connAction('refresh');
+  }).catch(() => {
+    el('configSave').disabled = false;
+    el('configCancel').disabled = false;
+    el('configSave').textContent = '保存并检测';
+    setConfigError('保存连接配置失败，请重试');
+  });
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!el('configMask').classList.contains('show')) return;
+  if (e.key === 'Escape') closeConfig();
+  else if (e.key === 'Enter' && !e.isComposing) saveConfig();
+});
+
+function render(d) {
+  if (d.state === 'reset') {
+    hideExtras();
+    setOverall('启动中');
+    el('statusText').textContent = '正在检查运行环境，请稍候…';
+    setStepRow('net', 'wait', '正在连接服务端…');
+    setStepRow('db', 'wait', '正在连接数据库…');
+    setStepRow('upd', 'wait', '正在检查更新…');
+    setStepRow('lic', 'wait', '正在验证本机授权…');
+    el('bar').style.width = '0%';
+  } else if (d.state === 'step') {
+    setStepRow(d.name, d.st, d.text);
+    if (d.st === 'run') el('statusText').textContent = d.text || '正在检查…';
+    if (d.st === 'fail') { setOverall('需要处理', 'fail'); el('statusText').textContent = d.text || '检测未通过'; }
+  } else if (d.state === 'progress') {
+    el('bar').style.width = (d.value || 0) + '%';
+  } else if (d.state === 'fail') {
+    setOverall('连接异常', 'fail');
+    el('statusText').textContent = '暂时无法连接服务端，请检查下方信息后重试。';
+    el('urlLine').textContent = '服务端地址：' + (d.url || '');
+    el('urlLine').classList.add('show');
+    el('tips').classList.add('show');
+    showFailButtons(true);
+    if (d.hint) { el('hint').textContent = d.hint; el('hint').classList.add('show'); }
+  } else if (d.state === 'noconfig') {
+    setOverall('未配置', 'fail');
+    el('statusText').textContent = '客户端还没有填写服务端地址，请点击「修改配置」完成设置。';
+    showFailButtons(false);
+  } else if (d.state === 'activate') {
+    hideExtras();
+    setOverall('待激活', 'fail');
+    el('statusText').textContent = '本机授权需要确认，请填写管理员提供的序列号。';
+    el('mcCode').textContent = d.machineCode || '—';
+    if (d.message) {
+      el('actError').textContent = d.message;
+      el('actError').classList.add('show');
+    }
+    const si = el('serialInput');
+    si.value = d.serial || '';
+    si.disabled = false;
+    el('actbox').classList.add('show');
+    setTimeout(() => si.focus(), 100);
+  } else if (d.state === 'licfail') {
+    hideExtras();
+    setOverall('授权异常', 'fail');
+    el('statusText').textContent = d.message || '授权验证未通过。';
+    el('hint').textContent = d.message || '授权验证未通过';
+    el('hint').classList.add('show');
+    el('foot').innerHTML = '<button class="btn primary" onclick="winAPI.connAction(\'retry\')">' + ICONS.retry + '重试</button>' +
+      '<button class="btn ghost" onclick="winAPI.connAction(\'quit\')">' + ICONS.exit + '退出</button>';
+    el('foot').classList.add('show');
+  } else if (d.state === 'success') {
+    setOverall('检查通过', 'ok');
+    el('statusText').textContent = '运行环境正常，正在进入工作台…';
+    el('bar').style.width = '100%';
+    el('boot').classList.add('fade');
+  }
+}
+function copyMC() {
+  const text = el('mcCode').textContent;
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+    .then(() => {
+      const btn = el('actbox').querySelector('.mc-copy');
+      const old = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(() => btn.textContent = old, 1200);
+    }).catch(() => {});
+}
+function submitSerial() {
+  const input = el('serialInput');
+  const value = input.value.trim();
+  if (!value) { input.focus(); return; }
+  input.disabled = true;
+  winAPI.connSubmit(value);
+}
+if (window.winAPI) winAPI.onConnState(render);
+</script>
+</body>
+</html>

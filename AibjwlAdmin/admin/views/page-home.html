@@ -1,0 +1,88 @@
+        <!-- ---------- 服务器信息（专业版） ---------- -->
+        <template v-if="page==='home'">
+        <!-- 指标概览 -->
+        <div class="grid4">
+          <div class="stat green">
+            <div class="lbl"><el-icon><VideoPlay/></el-icon>服务状态</div>
+            <div class="val ok">运行中</div>
+            <div class="ext">PID <span class="code">{{ ov.service.pid || '—' }}</span> · 启动于 {{ ov.service.startedAt || '—' }}</div>
+          </div>
+          <div class="stat blue">
+            <div class="lbl"><el-icon><Timer/></el-icon>已运行时长</div>
+            <div class="val">{{ uptimeShort }}</div>
+            <div class="ext">Node {{ ov.service.node || '—' }} · {{ (ov.service.platform || '—') }} {{ (ov.service.arch || '') }}</div>
+          </div>
+          <div class="stat purple">
+            <div class="lbl"><el-icon><Cpu/></el-icon>进程内存</div>
+            <div class="val">{{ ov.service.memoryMB || 0 }}<small> MB</small></div>
+            <div class="ext">堆内存 {{ ov.service.heapMB || 0 }} MB（Heap Used）</div>
+          </div>
+          <div class="stat" :class="sysMemPct > 85 ? 'red' : 'green'">
+            <div class="lbl"><el-icon><Monitor/></el-icon>系统内存</div>
+            <div class="val">{{ sysMemPct }}<small> %</small></div>
+            <div class="ext">已用 {{ sysUsedGB }} / {{ ov.sys.totalMemGB || '—' }} GB</div>
+          </div>
+        </div>
+
+        <!-- 服务详情 / 数据库 -->
+        <div class="grid2" style="margin-top:14px">
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Connection/></el-icon>服务详情</h3>
+              <span class="badge info"><span class="bdot"></span>监听中</span>
+            </div>
+            <div class="kvs">
+              <div class="k">访问地址</div><div class="v"><span class="code">{{ origin }}</span><el-button size="small" text type="primary" @click="copy(origin)">复制</el-button></div>
+              <div class="k">服务端口</div><div class="v"><span class="code">{{ ov.service.port || '—' }}</span></div>
+              <div class="k">进程 PID</div><div class="v"><span class="code">{{ ov.service.pid || '—' }}</span></div>
+              <div class="k">启动时间</div><div class="v">{{ ov.service.startedAt || '—' }}</div>
+              <div class="k">运行环境</div><div class="v">Node {{ ov.service.node || '—' }} · {{ ov.service.platform || '—' }} {{ ov.service.arch || '' }}</div>
+              <div class="k">客户端入口</div><div class="v"><span class="code">{{ origin }}/erp.html</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Coin/></el-icon>数据库</h3>
+              <span :class="ov.db.ok ? 'badge ok' : 'badge bad'"><span class="bdot"></span>{{ ov.db.ok ? '已连接' : '连接失败' }}</span>
+            </div>
+            <div class="kvs">
+              <div class="k">连接状态</div><div class="v"><span :class="ov.db.ok ? 'ok' : 'bad'">{{ ov.db.ok ? '正常' : '异常' }}</span><span v-if="ov.db.ok && ov.db.latencyMs != null" class="badge info" style="margin:0">延迟 {{ ov.db.latencyMs }} ms</span></div>
+              <div class="k">数据库主机</div><div class="v"><span class="code">{{ ov.db.host || '—' }}</span></div>
+              <div class="k">数据库名</div><div class="v"><span class="code">{{ ov.db.name || '—' }}</span></div>
+              <div class="k">失败信息</div><div class="v muted">{{ ov.db.ok ? '—' : (ov.db.message || '连接失败') }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 主机信息 + 内存环形图 -->
+        <div class="grid2" style="margin-top:12px">
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Platform/></el-icon>主机信息</h3>
+              <span class="hint">{{ ov.sys.hostname || '—' }}</span>
+            </div>
+            <div class="kvs">
+              <div class="k">主机名</div><div class="v"><span class="code">{{ ov.sys.hostname || '—' }}</span></div>
+              <div class="k">操作系统</div><div class="v">{{ ov.sys.osType || '—' }}</div>
+              <div class="k">处理器</div><div class="v">{{ ov.sys.cpuCores || '—' }} 核 · {{ ov.sys.cpuModel || '—' }}</div>
+              <div class="k">总内存</div><div class="v">{{ ov.sys.totalMemGB || '—' }} GB</div>
+              <div class="k">可用内存</div><div class="v">{{ ov.sys.freeMemGB || '—' }} GB</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Odometer/></el-icon>内存使用</h3>
+              <span class="hint">每 30 秒自动刷新 · 手动刷新点右上角</span>
+            </div>
+            <div class="ring-box">
+              <div class="ring" :style="ringStyle">
+                <div class="ring-txt"><b>{{ sysMemPct }}%</b><span>系统</span></div>
+              </div>
+              <div class="ring-legend">
+                <div><i style="background:#2563eb"></i>已用 {{ sysUsedGB }} GB</div>
+                <div><i style="background:#22c55e"></i>可用 {{ ov.sys.freeMemGB || '—' }} GB</div>
+                <div><i style="background:#8b5cf6"></i>本进程 {{ ov.service.memoryMB || 0 }} MB / {{ ov.service.heapMB || 0 }} MB 堆</div>
+              </div>
+            </div>
+          </div>
+        </div>

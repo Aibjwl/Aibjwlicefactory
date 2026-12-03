@@ -1,0 +1,90 @@
+        <el-dialog v-model="fgDlg.show" :title="'成品码单 · ' + (fgDlg.batch ? fgDlg.batch.BatchNo : '')" width="560px">
+          <template v-if="fgDlg.batch">
+            <el-descriptions :column="2" border size="small" style="margin-bottom:12px">
+              <el-descriptions-item label="客户">{{ fgDlg.batch.Customer }}</el-descriptions-item>
+              <el-descriptions-item label="缸号">{{ fgDlg.batch.TankNo }}</el-descriptions-item>
+              <el-descriptions-item label="布种">{{ fgDlg.batch.FabricName }}</el-descriptions-item>
+              <el-descriptions-item label="总米数">{{ fgDlg.batch.Meters }} 米</el-descriptions-item>
+              <el-descriptions-item label="等级"><el-tag size="small" :type="fgDlg.batch.Grade==='一等品'?'success':fgDlg.batch.Grade==='待检'?'info':'warning'">{{ fgDlg.batch.Grade }}</el-tag></el-descriptions-item>
+              <el-descriptions-item label="库位">{{ fgDlg.batch.Location || '未上架' }}</el-descriptions-item>
+            </el-descriptions>
+            <el-table :data="fgDlg.rolls" size="small" border max-height="320">
+              <el-table-column prop="no" label="卷号" width="100"></el-table-column>
+              <el-table-column prop="meters" label="米数" align="right"></el-table-column>
+            </el-table>
+          </template>
+          <template #footer>
+            <el-button @click="fgDlg.show=false">关闭</el-button>
+            <el-button type="primary" @click="printFgCode(fgDlg.batch)"><el-icon><Printer/></el-icon>&nbsp;打印码单</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="fgCodeEditDlg.show" :title="'修改细码单 · ' + (fgCodeEditDlg.batch ? fgCodeEditDlg.batch.BatchNo : '')"
+          width="860px" append-to-body :close-on-click-modal="false">
+          <el-table :data="fgCodeEditDlg.rolls" size="small" border max-height="300">
+            <el-table-column label="序号" type="index" width="55" align="center"></el-table-column>
+            <el-table-column label="卷号" width="130">
+              <template #default="{row}"><el-input v-model="row.no" maxlength="30"></el-input></template>
+            </el-table-column>
+            <el-table-column label="米数" width="150">
+              <template #default="{row}"><el-input-number v-model="row.meters" :min="0" :precision="1" :controls="false" style="width:100%"></el-input-number></template>
+            </el-table-column>
+            <el-table-column label="重量(kg)" width="150">
+              <template #default="{row}"><el-input-number v-model="row.weight" :min="0" :precision="1" :controls="false" style="width:100%"></el-input-number></template>
+            </el-table-column>
+            <el-table-column label="等级" min-width="120">
+              <template #default="{row}"><el-input v-model="row.grade" maxlength="10"></el-input></template>
+            </el-table-column>
+            <el-table-column label="操作" width="75" align="center">
+              <template #default="{$index}"><el-button size="small" link type="danger" @click="removeFgCodeRoll($index)">删除</el-button></template>
+            </el-table-column>
+          </el-table>
+          <el-button size="small" style="margin-top:10px" @click="addFgCodeRoll"><el-icon><Plus/></el-icon>&nbsp;增加一卷</el-button>
+          <div class="card-title" style="margin-top:14px"><h3>备注</h3></div>
+          <el-input v-model="fgCodeEditDlg.remark" type="textarea" :rows="2" maxlength="2000" show-word-limit
+            placeholder="填写实际分卷、包装或交付说明"></el-input>
+          <div class="card-title" style="margin-top:14px"><h3>修改记录</h3><span style="font-size:12px;color:#94a3b8">最近 50 次修改</span></div>
+          <el-table v-loading="fgCodeEditDlg.historyLoading" :data="fgCodeEditDlg.history" size="small" border max-height="190">
+            <el-table-column prop="CreatedAt" label="修改时间" width="155"></el-table-column>
+            <el-table-column prop="Operator" label="操作人" width="90"></el-table-column>
+            <el-table-column label="变更内容" width="150"><template #default="{row}">{{ fgCodeHistoryChange(row) }}</template></el-table-column>
+            <el-table-column prop="BeforeRemark" label="修改前备注" min-width="150"><template #default="{row}">{{ row.BeforeRemark || '—' }}</template></el-table-column>
+            <el-table-column prop="AfterRemark" label="修改后备注" min-width="150"><template #default="{row}">{{ row.AfterRemark || '—' }}</template></el-table-column>
+          </el-table>
+          <div class="np-empty" v-if="!fgCodeEditDlg.historyLoading && !fgCodeEditDlg.history.length" style="padding:20px">暂无修改记录</div>
+          <template #footer>
+            <el-button @click="fgCodeEditDlg.show=false">关闭</el-button>
+            <el-button type="primary" :loading="fgCodeEditDlg.saving" @click="saveFgCodeRolls">保存修改</el-button>
+          </template>
+        </el-dialog>
+
+        <el-dialog v-model="fgEditDlg.show" :title="'修改成品库存 · ' + (fgEditDlg.batch ? fgEditDlg.batch.BatchNo : '')"
+          width="640px" append-to-body :close-on-click-modal="false">
+          <el-form :model="fgEditDlg.form" label-width="90px">
+            <el-row :gutter="14">
+              <el-col :span="12"><el-form-item label="成品批号"><el-input v-model="fgEditDlg.form.BatchNo" disabled></el-input></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="缸号"><el-input v-model="fgEditDlg.form.TankNo" maxlength="20"></el-input></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="客户" required><el-input v-model="fgEditDlg.form.Customer" maxlength="50"></el-input></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="布种" required><el-input v-model="fgEditDlg.form.FabricName" maxlength="50"></el-input></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="颜色"><el-input v-model="fgEditDlg.form.Color" maxlength="30"></el-input></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="等级">
+                <el-select v-model="fgEditDlg.form.Grade" style="width:100%">
+                  <el-option label="待检" value="待检"></el-option><el-option label="一等品" value="一等品"></el-option>
+                  <el-option label="二等品" value="二等品"></el-option><el-option label="回修" value="回修"></el-option>
+                </el-select>
+              </el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="米数" required><el-input-number v-model="fgEditDlg.form.Meters" :min="0" :precision="2" :controls="false" style="width:100%"></el-input-number></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="重量(kg)" required><el-input-number v-model="fgEditDlg.form.WeightKg" :min="0" :precision="2" :controls="false" style="width:100%"></el-input-number></el-form-item></el-col>
+              <el-col :span="12"><el-form-item label="库位">
+                <el-select v-model="fgEditDlg.form.Location" placeholder="选择库位（可输入）" filterable allow-create clearable default-first-option style="width:100%">
+                  <el-option v-for="l in locOptions" :key="l" :label="l" :value="l"></el-option>
+                </el-select>
+              </el-form-item></el-col>
+            </el-row>
+          </el-form>
+          <el-alert type="info" :closable="false" title="仅可修改在库成品；每次修改都会记录操作人、时间和修改前后数据。"></el-alert>
+          <template #footer>
+            <el-button @click="fgEditDlg.show=false">取消</el-button>
+            <el-button type="primary" :loading="fgEditDlg.saving" @click="submitFgEdit">保存修改</el-button>
+          </template>
+        </el-dialog>

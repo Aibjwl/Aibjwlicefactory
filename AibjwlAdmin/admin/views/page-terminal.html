@@ -1,0 +1,56 @@
+        <!-- ---------- 流程卡终端授权 ---------- -->
+        <template v-if="page==='terminal'">
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Monitor/></el-icon>终端设备申请</h3>
+              <div>
+                <el-button size="small" text @click="loadTerminalDevices">刷新</el-button>
+              </div>
+            </div>
+            <el-alert title="刷卡机点击「一键申请」后会出现在这里。批准时可留空自动生成设备密钥，也可填写自定义密钥；终端审批通过后会自动填入密钥。"
+              type="info" :closable="false" show-icon style="margin-bottom:12px"></el-alert>
+            <el-table :data="termDevList" v-loading="termDevLoading" size="small" empty-text="暂无刷卡机申请">
+              <el-table-column label="设备编号" width="160">
+                <template #default="{row}"><span class="code">{{ row.DeviceCode }}</span></template>
+              </el-table-column>
+              <el-table-column prop="StationName" label="终端名称" min-width="150"></el-table-column>
+              <el-table-column prop="HostName" label="电脑名" width="130" show-overflow-tooltip></el-table-column>
+              <el-table-column label="状态" width="90" align="center">
+                <template #default="{row}">
+                  <el-tag size="small" :type="terminalTagType(row.Status)">{{ row.Status }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="设备密钥" min-width="230">
+                <template #default="{row}">
+                  <template v-if="row.DeviceKey">
+                    <span class="code" style="font-size:11px">{{ row.DeviceKey }}</span>
+                    <el-button size="small" text type="primary" style="margin-left:4px" @click="copy(row.DeviceKey)">复制</el-button>
+                  </template>
+                  <span v-else style="color:#94a3b8">审批后生成</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="最近申请" width="150">
+                <template #default="{row}">{{ fmtTime(row.LastSeen) }}</template>
+              </el-table-column>
+              <el-table-column prop="LastIP" label="来源 IP" width="125"></el-table-column>
+              <el-table-column label="操作" width="210" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" type="primary" link @click="openTerminalApprove(row)">
+                    {{ row.Status === '已批准' ? '修改密钥' : '批准' }}
+                  </el-button>
+                  <el-button v-if="row.Status !== '已拒绝'" size="small" type="warning" link @click="rejectTerminal(row)">拒绝</el-button>
+                  <el-popconfirm title="重新生成该终端的设备密钥？旧密钥会立即失效。" @confirm="rotateTerminalKey(row)" :disabled="row.Status !== '已批准'">
+                    <template #reference><el-button size="small" type="success" link :disabled="row.Status !== '已批准'">重置</el-button></template>
+                  </el-popconfirm>
+                  <el-popconfirm title="删除该终端记录？已连接的终端将无法再使用该密钥。" @confirm="deleteTerminal(row.Id)">
+                    <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
+                  </el-popconfirm>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </template>
+
+      </div>
+    </div>
+  </div>

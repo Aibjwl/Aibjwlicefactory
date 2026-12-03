@@ -1,0 +1,19 @@
+# ---- 依赖 ----
+node_modules/
+
+# ---- 构建产物 ----
+dist/
+dist-app/
+dist-gui/
+release/
+
+# ---- 运行时自动生成（启动重建，不入库）----
+logs/
+www/
+runtime/
+ddns-go/
+*.log
+server-run.log
+
+# ---- 敏感配置（含数据库口令；config.example.json 为模板）----
+AibjwlAdmin/config.json

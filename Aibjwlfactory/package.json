@@ -1,0 +1,49 @@
+{
+  "name": "zhiranyun-erp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "智染云 ERP · 印染行业数字化管理平台（瘦客户端：连接业务服务端显示数据）",
+  "main": "main.js",
+  "author": "智染云",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^31.3.0",
+    "electron-builder": "^24.13.3",
+    "express": "^4.19.2",
+    "mysql2": "^3.24.6"
+  },
+  "build": {
+    "appId": "com.zhiranyun.erp",
+    "productName": "智染云ERP",
+    "compression": "store",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "client-shared.js",
+      "connect.html",
+      "vendor/**",
+      "build/tray-*.png",
+      "build/app.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime/hik-plugin-sdk",
+        "to": "hik-plugin-sdk"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    },
+    "portable": {
+      "artifactName": "智染云ERP.exe"
+    }
+  }
+}

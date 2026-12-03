@@ -1,0 +1,57 @@
+        <!-- ===== 订单全链路追踪 ===== -->
+        <div v-if="page==='prodTrack'">
+          <div class="page-title">
+            <div>
+              <h2>订单全链路追踪</h2>
+              <div class="sub">读取服务器刷卡记录，展示已完成、当前与未开始工序</div>
+            </div>
+            <el-button size="small" @click="page='dashboard'"><el-icon><ArrowLeft/></el-icon>&nbsp;返回主页</el-button>
+          </div>
+          <div v-if="track.loading" class="card" v-loading="true" style="min-height:260px"></div>
+          <template v-else-if="track.order">
+            <div class="track-summary" style="margin-bottom:16px">
+              <div class="track-summary-item"><span>客户</span><b>{{ track.order.Customer }}</b></div>
+              <div class="track-summary-item"><span>订单号</span><b>{{ track.order.OrderNo }}</b></div>
+              <div class="track-summary-item"><span>当前工序</span><b>{{ track.order.CurrentProcess }}</b></div>
+              <div class="track-summary-item"><span>完成匹数</span><b>{{ track.order.CompletedPieces }} / {{ track.order.Pieces }}</b></div>
+            </div>
+            <div class="track-layout">
+              <section class="card">
+                <div class="card-title"><h3>工序时间线</h3><el-tag v-if="track.order.Stalled" size="small" type="warning">停滞 {{ track.order.IdleHours }} 小时</el-tag></div>
+                <div class="track-timeline">
+                  <div v-for="(step, index) in track.order.ProcessSteps" :key="step.name" class="track-step" :class="step.state">
+                    <div class="track-step-marker">{{ step.state === 'done' ? '✓' : index + 1 }}</div>
+                    <div class="track-step-body">
+                      <div class="track-step-head">
+                        <b>{{ step.name }}</b>
+                        <el-tag size="small" effect="plain" :type="step.state === 'done' ? 'success' : step.state === 'current' ? 'primary' : 'info'">{{ step.state === 'done' ? '已完成' : step.state === 'current' ? '当前工序' : '未开始' }}</el-tag>
+                      </div>
+                      <div v-if="step.records.length" class="track-records">
+                        <div v-for="record in step.records" :key="record.Id" class="track-record">
+                          <span class="track-record-name">{{ record.EmpName }} · {{ record.EmployeeNo }}</span>
+                          <span class="track-record-time">{{ record.RegisteredAt }} · {{ record.DeviceName || record.Source }}</span>
+                          <span class="track-record-pieces">{{ record.CompletedPieces || 0 }} 匹</span>
+                        </div>
+                      </div>
+                      <div v-else class="track-empty">{{ step.state === 'current' ? '等待服务器收到该工序刷卡数据' : '尚未开始' }}</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section class="card">
+                <div class="card-title"><h3>订单信息</h3></div>
+                <el-descriptions :column="1" size="small" border>
+                  <el-descriptions-item label="加工品名">{{ track.order.ProductName }}</el-descriptions-item>
+                  <el-descriptions-item label="订单数量">{{ Number(track.order.Quantity || 0).toLocaleString('zh-CN') }} {{ track.order.Unit }}</el-descriptions-item>
+                  <el-descriptions-item label="订单匹数">{{ track.order.Pieces }} 匹</el-descriptions-item>
+                  <el-descriptions-item label="最后刷卡">{{ track.order.LastActivityAt || '暂无刷卡记录' }}</el-descriptions-item>
+                  <el-descriptions-item label="开卡时间">{{ track.order.CardPrintedAt || '未打印流转卡' }}</el-descriptions-item>
+                  <el-descriptions-item label="订单状态">{{ displayStatus(track.order.Status) }}</el-descriptions-item>
+                </el-descriptions>
+              </section>
+            </div>
+          </template>
+          <div v-else class="card dashboard-empty">
+            <el-icon><Warning/></el-icon><span>订单追踪数据加载失败</span>
+          </div>
+        </div>

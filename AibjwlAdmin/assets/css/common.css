@@ -1,0 +1,4 @@
+/* 智染云 ERP · 公共基础样式（admin / erp / monitor 共用） */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+[v-cloak] { display: none; }
+img { display: block; }

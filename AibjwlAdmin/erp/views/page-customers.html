@@ -1,0 +1,49 @@
+        <!-- ===== 客户管理 ===== -->
+        <div v-if="page==='customers'">
+          <div class="page-title">
+            <div><h2>客户管理</h2><div class="sub">客户与供应商档案 · 关联白坯批次、成品订单与加工费结算</div></div>
+            <div style="display:flex;gap:10px">
+              <el-button size="small" type="primary" @click="openNewCustomer(false)"><el-icon><Plus/></el-icon>&nbsp;新增客户</el-button>
+            </div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">客户总数</div><div class="kpi-value">{{ customers.filter(c => c.Type==='客户').length }} 家</div></div>
+            <div class="kpi violet"><div class="kpi-label">供应商数量</div><div class="kpi-value">{{ customers.filter(c => c.Type==='供应商').length }} 家</div></div>
+            <div class="kpi cyan"><div class="kpi-label">合作批次最多</div><div class="kpi-value" style="font-size:20px;line-height:2.2">{{ (customers.length && customers.reduce((a,b) => a.BatchCount > b.BatchCount ? a : b).Name) || '—' }}</div></div>
+            <div class="kpi green"><div class="kpi-label">累计合作批次</div><div class="kpi-value">{{ customers.reduce((s,c) => s + Number(c.BatchCount || 0), 0) }} 批</div></div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>客户 / 供应商列表</h3>
+              <el-input v-model="custKw" placeholder="搜索名称 / 联系人" size="small" style="width:200px" clearable :prefix-icon="Search"></el-input>
+            </div>
+            <el-table :data="custFiltered" size="small" stripe>
+              <el-table-column prop="Name" label="名称" min-width="130">
+                <template #default="{row}"><b style="cursor:pointer;color:var(--primary)" @click="openCustDetail(row)">{{ row.Name }}</b></template>
+              </el-table-column>
+              <el-table-column label="类型" width="90">
+                <template #default="{row}"><el-tag size="small" :type="row.Type==='供应商'?'warning':'primary'" effect="plain">{{ row.Type }}</el-tag></template>
+              </el-table-column>
+              <el-table-column label="业务员" width="90">
+                <template #default="{row}">{{ row.Salesman || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="Contact" label="联系人" width="110">
+                <template #default="{row}">{{ row.Contact || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="Phone" label="电话" width="140">
+                <template #default="{row}">{{ row.Phone || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="Address" label="地址" min-width="140">
+                <template #default="{row}">{{ row.Address || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="BatchCount" label="累计白坯批次" width="120" align="right"></el-table-column>
+              <el-table-column prop="CreatedAt" label="建档日期" width="105"></el-table-column>
+              <el-table-column label="操作" width="130" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" text type="primary" @click="openEditCustomer(row)">编辑</el-button>
+                  <el-button size="small" text type="danger" @click="delCustomer(row)">停用</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>

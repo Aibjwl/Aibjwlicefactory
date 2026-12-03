@@ -1,0 +1,78 @@
+        <!-- ---------- 序列号管理 ---------- -->
+        <template v-if="page==='license'">
+        <div class="card">
+          <div class="card-h">
+            <h3><el-icon><Monitor/></el-icon>机器码申请</h3>
+            <div>
+              <el-button size="small" type="primary" @click="openGen()"><el-icon><Plus/></el-icon>生成序列号</el-button>
+              <el-button size="small" text @click="loadLicenses">刷新</el-button>
+            </div>
+          </div>
+          <el-table :data="licReq" v-loading="licLoading" size="small" empty-text="暂无客户端申请（客户端首次连接后会出现在这里）">
+            <el-table-column label="机器码" min-width="150">
+              <template #default="{row}"><span class="code">{{ row.MachineCode }}</span></template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{row}">
+                <el-tag size="small" :type="row.ActiveCount > 0 ? 'success' : 'info'">{{ row.ActiveCount > 0 ? '已授权' : '待授权' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="申请次数" prop="ReqCount" width="80" align="center"></el-table-column>
+            <el-table-column label="最近申请" width="150">
+              <template #default="{row}">{{ fmtTime(row.LastSeen) }}</template>
+            </el-table-column>
+            <el-table-column label="来源 IP" prop="LastIP" width="130"></el-table-column>
+            <el-table-column label="操作" width="180" fixed="right">
+              <template #default="{row}">
+                <el-button size="small" type="primary" link @click="openGen(row.MachineCode)">生成序列号</el-button>
+                <el-popconfirm title="删除该申请记录？" @confirm="delReq(row.MachineCode)">
+                  <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
+                </el-popconfirm>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div class="card-h">
+            <h3><el-icon><Key/></el-icon>已发序列号</h3>
+            <span class="hint">共 {{ licList.length }} 条 · 验证失败会返回明确原因（无效 / 机器码不匹配 / 已吊销 / 已过期）</span>
+          </div>
+          <el-table :data="licList" v-loading="licLoading" size="small" empty-text="暂未签发任何序列号">
+            <el-table-column label="序列号" min-width="290">
+              <template #default="{row}">
+                <span class="code" style="font-size:11px">{{ row.Serial }}</span>
+                <el-button size="small" text type="primary" style="margin-left:4px" @click="copy(row.Serial)">复制</el-button>
+              </template>
+            </el-table-column>
+            <el-table-column label="机器码" width="150">
+              <template #default="{row}"><span class="code" style="font-size:11px">{{ row.MachineCode }}</span></template>
+            </el-table-column>
+            <el-table-column label="备注" prop="Note" width="110" show-overflow-tooltip></el-table-column>
+            <el-table-column label="有效期" width="100">
+              <template #default="{row}">{{ row.ExpiresAt ? '至 ' + fmtDate(row.ExpiresAt) : '永久' }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="75">
+              <template #default="{row}">
+                <el-tag size="small" :type="licTagType(row)">{{ row.Status === '启用' ? (licTagType(row)==='danger' ? '已过期' : '生效中') : '已吊销' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="验证" width="70" align="center">
+              <template #default="{row}">{{ row.VerifyCount }} 次</template>
+            </el-table-column>
+            <el-table-column label="最近验证" width="145">
+              <template #default="{row}">{{ fmtTime(row.LastVerifyAt) }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="170" fixed="right">
+              <template #default="{row}">
+                <el-button v-if="row.Status === '启用'" size="small" type="danger" link @click="setLicStatus(row, '吊销')">吊销</el-button>
+                <el-button v-else size="small" type="success" link @click="setLicStatus(row, '启用')">恢复</el-button>
+                <el-button size="small" type="primary" link @click="openGen(row.MachineCode, row.Note)">重发</el-button>
+                <el-popconfirm title="彻底删除该序列号？" @confirm="delLic(row.Id)">
+                  <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
+                </el-popconfirm>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+        </template>

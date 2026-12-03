@@ -1,0 +1,10 @@
+        <div v-if="page==='monitor'" class="monitor-page-host">
+          <iframe v-if="monitorFrameUrl" id="monitorFrame" class="monitor-page-frame" :src="monitorFrameUrl" title="视频监控"></iframe>
+          <div v-else class="monitor-page-state">
+            <el-icon class="is-loading" v-if="monitorFrameLoading"><Loading/></el-icon>
+            <h3>{{ monitorFrameError ? '视频监控暂不可用' : '正在启动视频组件' }}</h3>
+            <p>{{ monitorFrameError || '正在准备海康 WebSDK 本地代理，请稍候…' }}</p>
+            <el-button v-if="monitorPluginMissing" type="primary" :loading="monitorPluginInstalling"
+              @click="installMonitorPlugin">安装海康 Web 插件</el-button>
+          </div>
+        </div>

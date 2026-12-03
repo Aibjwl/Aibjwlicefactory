@@ -1,0 +1,94 @@
+        <!-- ---------- DDNS 配置 ---------- -->
+        <div v-if="page==='ddns'">
+          <div class="card" style="margin-bottom:12px">
+            <div class="card-h">
+              <h3><el-icon><Connection/></el-icon>DDNS 服务</h3>
+              <span :class="ddnsStatus.running ? 'badge ok' : 'badge bad'">
+                <span class="bdot"></span>{{ ddnsStatus.running ? '运行中' : '未运行' }}
+              </span>
+            </div>
+            <div class="kvs">
+              <div class="k">程序版本</div><div class="v"><span class="code">ddns-go {{ ddnsStatus.version || 'v6.18.0' }}</span></div>
+              <div class="k">运行模式</div><div class="v">后台解析服务 · 不开放独立网页</div>
+              <div class="k">配置状态</div><div class="v">{{ ddnsStatus.configured ? '已配置' : '待配置' }}</div>
+              <div class="k">启动时间</div><div class="v">{{ ddnsStatus.startedAt || '—' }}</div>
+              <div class="k">配置文件</div><div class="v"><span class="code">{{ ddnsStatus.configPath || '—' }}</span></div>
+              <div class="k">最近错误</div><div class="v" :class="ddnsStatus.lastError ? 'bad' : 'muted'">{{ ddnsStatus.lastError || '—' }}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+              <el-button :loading="ddnsLoading" @click="startDdns">启动</el-button>
+              <el-button :disabled="!ddnsStatus.running" :loading="ddnsLoading" @click="stopDdns">停止</el-button>
+              <el-button text @click="loadDdnsStatus">刷新状态</el-button>
+            </div>
+            <el-alert type="info" :closable="false" show-icon style="margin-top:12px"
+              title="支持阿里云、腾讯云、DNSPod、Cloudflare 等服务商。公网访问还需在路由器上设置端口映射，并建议通过 HTTPS 暴露服务。">
+            </el-alert>
+          </div>
+          <div class="card">
+            <div class="card-h">
+              <h3><el-icon><Setting/></el-icon>解析配置</h3>
+              <span class="hint">保存后自动重启 ddns-go 并立即检测公网 IP</span>
+            </div>
+            <el-form label-width="130px" style="max-width:760px;padding-top:4px">
+              <el-form-item label="启用 DDNS">
+                <el-switch v-model="ddnsForm.enabled" active-text="自动更新解析"></el-switch>
+              </el-form-item>
+              <el-form-item label="域名服务商" required>
+                <el-select v-model="ddnsForm.provider" filterable style="width:300px" @change="ddnsProviderChanged">
+                  <el-option v-for="item in ddnsForm.providers" :key="item.value" :label="item.label" :value="item.value"></el-option>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="解析协议">
+                <el-checkbox v-model="ddnsForm.ipv4Enabled">IPv4 / A 记录</el-checkbox>
+                <el-checkbox v-model="ddnsForm.ipv6Enabled" style="margin-left:18px">IPv6 / AAAA 记录</el-checkbox>
+              </el-form-item>
+              <el-form-item v-if="ddnsForm.ipv6Enabled" label="IPv6 获取方式">
+                <el-radio-group v-model="ddnsForm.ipv6GetType">
+                  <el-radio-button label="url">HTTP 接口</el-radio-button>
+                  <el-radio-button label="netInterface">网卡直取</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item v-if="ddnsForm.ipv6Enabled && ddnsForm.ipv6GetType === 'url'" label="IPv6 获取接口">
+                <el-input v-model="ddnsForm.ipv6Url" type="textarea" :rows="2"
+                  placeholder="填写返回公网 IPv6 的接口地址"></el-input>
+                <div style="font-size:11px;color:#94a3b8;margin-top:4px">多个接口使用英文逗号分隔，系统会依次尝试。</div>
+              </el-form-item>
+              <el-form-item v-if="ddnsForm.ipv6Enabled && ddnsForm.ipv6GetType === 'netInterface'" label="IPv6 网卡">
+                <el-select v-model="ddnsForm.ipv6NetInterface" style="width:320px" placeholder="选择包含公网 IPv6 的网卡">
+                  <el-option v-for="item in ddnsForm.ipv6Interfaces" :key="item.name"
+                    :label="item.name + ' · ' + item.addresses[0]" :value="item.name"></el-option>
+                </el-select>
+                <div v-if="!ddnsForm.ipv6Interfaces.length" style="font-size:11px;color:#ef4444;margin-top:4px">未检测到可用 IPv6 网卡</div>
+              </el-form-item>
+              <el-form-item label="域名" required>
+                <el-input v-model="ddnsForm.domains" type="textarea" :rows="3"
+                  placeholder="每行一个域名，例如：erp.example.com"></el-input>
+              </el-form-item>
+              <el-form-item :label="ddnsProviderMeta.idLabel">
+                <el-input v-model="ddnsForm.id" autocomplete="off"
+                  :placeholder="ddnsForm.hasId ? '已保存，留空则不修改' : '填写服务商 ID / AccessKey'"></el-input>
+              </el-form-item>
+              <el-form-item :label="ddnsProviderMeta.secretLabel" required>
+                <el-input v-model="ddnsForm.secret" type="password" show-password autocomplete="new-password"
+                  :placeholder="ddnsForm.hasSecret ? '已保存，留空则不修改' : '填写服务商密钥 / Token'"></el-input>
+              </el-form-item>
+              <el-form-item label="扩展参数">
+                <el-input v-model="ddnsForm.extParam" placeholder="通常留空，部分服务商需要额外参数"></el-input>
+              </el-form-item>
+              <el-form-item label="TTL">
+                <el-input v-model="ddnsForm.ttl" placeholder="默认，如 600" style="width:180px"></el-input>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" :loading="ddnsSaving" @click="saveDdnsConfig">保存并应用</el-button>
+                <el-button @click="loadDdnsConfig">重置</el-button>
+              </el-form-item>
+            </el-form>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-h">
+              <h3><el-icon><Document/></el-icon>最近运行日志</h3>
+              <span class="hint">{{ ddnsStatus.logPath || '—' }}</span>
+            </div>
+            <pre class="ddns-log">{{ ddnsStatus.logTail || '暂无日志' }}</pre>
+          </div>
+        </div>

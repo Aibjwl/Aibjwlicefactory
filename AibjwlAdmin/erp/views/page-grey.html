@@ -1,0 +1,139 @@
+        <!-- ===== 白胚仓库 ===== -->
+        <!-- ===== 白胚出库 ===== -->
+        <div v-if="page==='greyOut'">
+          <div class="page-title">
+            <div><h2>白胚出库</h2><div class="sub">在库批次确认出库 → 上机染色 → 自动生成染色任务</div></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(3,1fr)">
+              <div class="kpi blue"><div class="kpi-label">在库批次</div><div class="kpi-value">{{ greyStats.InStockBatches || 0 }} 批</div><div class="kpi-trend">入库重量 {{ greyStats.InStockWeight || 0 }} kg</div></div>
+            <div class="kpi violet"><div class="kpi-label">在库总米数</div><div class="kpi-value">{{ ((greyStats.InStockMeters || 0) / 10000).toFixed(1) }} 万米</div></div>
+            <div class="kpi green"><div class="kpi-label">累计出库上机</div><div class="kpi-value">{{ greyStats.OutBatches || 0 }} 批</div></div>
+          </div>
+          <div class="card grey-work-card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>待出库批次</h3>
+              <el-tag size="small" effect="plain">可出库 {{ greyOutFiltered.length }} 批</el-tag>
+            </div>
+            <div class="grey-toolbar">
+              <el-input v-model="greyOutKw" placeholder="批次号 / 客户 / 布种 / 司机 / 备注" size="small" style="width:300px" clearable :prefix-icon="Search"></el-input>
+              <el-select v-model="greyOutWh" size="small" style="width:130px" clearable placeholder="全部仓库">
+                <el-option v-for="w in greyWarehouseOptions" :key="w" :label="w" :value="w"></el-option>
+              </el-select>
+              <el-button size="small" text @click="greyOutKw=''; greyOutWh=''">清空</el-button>
+              <div class="grey-toolbar-spacer"></div>
+              <span class="grey-count">当前显示 <b>{{ greyOutFiltered.length }}</b> 批</span>
+              <el-button size="small" circle title="刷新" @click="loadGrey(); loadDyeTasks()"><el-icon><Refresh/></el-icon></el-button>
+            </div>
+            <el-alert v-if="greyOffline" type="warning" :closable="false" show-icon style="margin-bottom:10px"
+              title="后端服务未连接，暂无可显示数据"></el-alert>
+            <el-table :data="greyOutFiltered" size="small" stripe v-loading="greyLoading" empty-text="没有符合条件的待出库批次">
+              <el-table-column prop="BatchNo" label="批次号" width="120"></el-table-column>
+              <el-table-column label="来源" width="90">
+                <template #default="{row}"><el-tag size="small" :type="row.Source==='自购'?'warning':'info'" effect="plain">{{ row.Source }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Customer" label="客户 / 供应商" min-width="120"></el-table-column>
+              <el-table-column prop="FabricName" label="布种" min-width="120"></el-table-column>
+              <el-table-column prop="Pieces" label="入库匹数" width="92" align="right"></el-table-column>
+              <el-table-column prop="Meters" label="入库米数" width="92" align="right"></el-table-column>
+              <el-table-column prop="WeightKg" label="入库重量(kg)" width="112" align="right"></el-table-column>
+              <el-table-column prop="Location" label="库位" width="76">
+                <template #default="{row}">{{ row.Location || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="Warehouse" label="仓库" width="90"><template #default="{row}">{{ row.Warehouse || '—' }}</template></el-table-column>
+              <el-table-column prop="CreatedAt" label="进厂时间" width="110"></el-table-column>
+              <el-table-column label="操作" width="100" fixed="right">
+                <template #default="{row}">
+                  <el-button v-if="row.Status==='在库'" size="small" type="primary" plain @click="openOut(row)">出库上机</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!greyInStock.length">暂无在库批次</div>
+          </div>
+          <div class="card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>最近出库上机</h3>
+            </div>
+            <el-table :data="dyeTasks.slice(0, 10)" size="small" stripe>
+              <el-table-column prop="BatchNo" label="批次号" width="120"></el-table-column>
+              <el-table-column prop="TankNo" label="缸号 / 车间" width="110"></el-table-column>
+              <el-table-column prop="Customer" label="客户" min-width="100"></el-table-column>
+              <el-table-column prop="FabricName" label="布种" min-width="110"></el-table-column>
+              <el-table-column prop="Meters" label="米数" width="90" align="right"></el-table-column>
+              <el-table-column label="任务阶段" width="92">
+                <template #default="{row}"><el-tag size="small" :type="row.Stage==='已完成'?'success':(row.Stage==='染色中'?'primary':'info')" effect="plain">{{ row.Stage }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="CreatedAt" label="出库时间" width="125"></el-table-column>
+              <el-table-column label="业务单" width="80" fixed="right">
+                <template #default="{row}"><el-button size="small" link type="primary" @click="openInventoryBill('白胚出库', row.BatchId)">业务单</el-button></template>
+              </el-table-column>
+            </el-table>
+            <div class="np-empty" v-if="!dyeTasks.length">暂无出库记录</div>
+          </div>
+        </div>
+
+        <!-- ===== 白胚综合查询 ===== -->
+        <div v-if="page==='greyQuery'">
+          <div class="page-title">
+            <div><h2>白胚综合查询</h2><div class="sub">全部白胚批次检索 · 生命周期状态 · 批次全程追溯</div></div>
+          </div>
+          <div class="grid kpi-row" style="grid-template-columns:repeat(4,1fr)">
+            <div class="kpi blue"><div class="kpi-label">在库批次</div><div class="kpi-value">{{ greyStats.InStockBatches || 0 }} 批</div><div class="kpi-trend">{{ greyStats.InStockWeight || 0 }} kg</div></div>
+            <div class="kpi violet"><div class="kpi-label">在库总米数</div><div class="kpi-value">{{ ((greyStats.InStockMeters || 0) / 10000).toFixed(1) }} 万米</div></div>
+            <div class="kpi cyan"><div class="kpi-label">今日入库</div><div class="kpi-value">{{ greyStats.TodayIn || 0 }} 批</div></div>
+            <div class="kpi green"><div class="kpi-label">累计出库上机</div><div class="kpi-value">{{ greyStats.OutBatches || 0 }} 批</div></div>
+          </div>
+          <div class="card grey-work-card" style="margin-top:12px">
+            <div class="card-title">
+              <h3>批次检索</h3>
+              <span class="grey-count">查询结果 <b>{{ greyQueryRows.length }}</b> 批</span>
+            </div>
+            <div class="grey-toolbar grey-query-toolbar">
+              <el-input v-model="greyKw" placeholder="批次号 / 客户 / 布种 / 架子号 / 仓位 / 司机" size="small" clearable :prefix-icon="Search" @keyup.enter="searchGrey"></el-input>
+              <el-button type="primary" plain :loading="greyLoading" @click="searchGrey">
+                <el-icon><Search/></el-icon><span>搜索</span>
+              </el-button>
+              <div class="grey-toolbar-spacer"></div>
+              <el-button size="small" circle title="刷新查询" @click="loadGrey"><el-icon><Refresh/></el-icon></el-button>
+            </div>
+            <el-alert v-if="greyOffline" type="warning" :closable="false" show-icon style="margin-bottom:10px"
+              title="后端服务未连接，暂无可显示数据"></el-alert>
+            <el-table :data="greyQueryRows" size="small" stripe v-loading="greyLoading" empty-text="没有符合条件的白胚批次">
+              <el-table-column prop="BatchNo" label="批次号" width="120"></el-table-column>
+              <el-table-column label="来源" width="90">
+                <template #default="{row}"><el-tag size="small" :type="row.Source==='自购'?'warning':'info'" effect="plain">{{ row.Source }}</el-tag></template>
+              </el-table-column>
+              <el-table-column prop="Customer" label="客户 / 供应商" min-width="120"></el-table-column>
+              <el-table-column prop="FabricName" label="布种" min-width="120"></el-table-column>
+              <el-table-column prop="Pieces" label="入库匹数" width="92" align="right"></el-table-column>
+              <el-table-column prop="Meters" label="入库米数" width="92" align="right"></el-table-column>
+              <el-table-column prop="WeightKg" label="入库重量(kg)" width="112" align="right"></el-table-column>
+              <el-table-column label="架子号" width="105">
+                <template #default="{row}">{{ greyRackNoText(row) }}</template>
+              </el-table-column>
+              <el-table-column prop="Location" label="库位" width="76">
+                <template #default="{row}">{{ greyLocationText(row) }}</template>
+              </el-table-column>
+              <el-table-column prop="Warehouse" label="仓库" width="90"><template #default="{row}">{{ row.Warehouse || '—' }}</template></el-table-column>
+              <el-table-column prop="CreatedAt" label="进厂时间" width="110"></el-table-column>
+              <el-table-column label="库存状态" width="128">
+                <template #default="{row}"><el-tag size="small" :type="greyStatusTag(row)" effect="plain">{{ displayStatus(row.Status) }}</el-tag><div v-if="row.ReservedOrderNo" class="grey-subtle" style="margin-top:3px">{{ row.ReservedOrderNo }}</div></template>
+              </el-table-column>
+              <el-table-column label="操作" width="270" fixed="right">
+                <template #default="{row}">
+                  <el-button size="small" text type="primary" @click="openDetail(row)">详情追溯</el-button>
+                  <el-button size="small" text type="primary" @click="openInventoryBill('白胚入库', row.Id)">入库单</el-button>
+                  <el-button v-if="row.Status==='出库'" size="small" text type="primary" @click="openInventoryBill('白胚出库', row.Id)">出库单</el-button>
+                  <el-button v-if="row.Status==='在库'" size="small" text type="warning" @click="openEdit(row)">修改</el-button>
+                  <el-dropdown v-if="row.Status==='在库'" @command="cmd => greyMore(cmd, row)" style="margin-left:8px;vertical-align:middle">
+                    <el-button size="small" text type="info">更多</el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="void" style="color:#ef4444">作废批次</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </div>

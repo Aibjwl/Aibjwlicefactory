@@ -1,0 +1,171 @@
+        <!-- 库存业务单 · 打印预览 -->
+        <el-dialog v-model="invPrint.show" title="库存业务单 · 打印预览" width="min(1180px, 96vw)" top="3vh"
+          append-to-body :close-on-click-modal="false" @opened="fitInvPrintScale">
+          <div class="fp-printer-bar">
+            <span class="label">打印机</span>
+            <el-select v-model="invPrint.printerName" filterable clearable :loading="invPrint.printerLoading"
+              placeholder="选择打印机" style="width:330px" @change="onInvPrinterChange">
+              <el-option v-for="p in invPrint.printers" :key="p.name" :label="p.label" :value="p.name"></el-option>
+            </el-select>
+            <el-tag size="small" effect="plain" :type="invPrint.detectedPaper ? 'success' : 'info'">{{ invPaperLabel }}</el-tag>
+            <el-button size="small" text type="primary" :loading="invPrint.printerLoading" @click="loadInvPrinters">重新检测</el-button>
+          </div>
+          <div class="fgprint-wrap">
+            <div class="fgprint-side">
+              <div class="fp-group"><div class="fp-label">版式</div>
+                <div class="fp-tip">原生模板 241 × 140 mm<br>业务单内容保持原样<br>纸张由所选打印机自动匹配</div>
+              </div>
+              <div class="fp-group"><div class="fp-label">打印内容</div>
+                <el-button type="primary" plain style="width:100%;margin-bottom:6px" @click="invPrint.contentShow=true"><el-icon><Edit/></el-icon>&nbsp;编辑内容</el-button>
+              </div>
+              <div class="fp-group"><div class="fp-label">模板设计</div>
+                <el-button type="primary" plain style="width:100%" @click="invPrint.templateShow=true"><el-icon><Edit/></el-icon>&nbsp;编辑模板</el-button>
+                <div class="fp-tip">内容修改只影响本次打印；模板按账号保存，可拖动、缩放和添加数据字段。</div>
+              </div>
+            </div>
+            <div class="fgprint-view" ref="invPrintView" @dblclick="doPrintInventoryBill">
+              <div class="fgprint-paper" :style="{ width: invPrintPaperPx.w+'px', height: invPrintPaperPx.h+'px', transform: 'scale('+invPrint.scale+')' }">
+                <iframe :srcdoc="invPrintPreviewDoc" title="库存业务单打印预览" scrolling="no"></iframe>
+              </div>
+            </div>
+          </div>
+          <template #footer>
+            <span class="fp-hint">预览即所得 · {{ invPaperLabel }} ·「打印」调起系统打印对话框</span>
+            <el-button @click="invPrint.show=false">取消</el-button>
+            <el-button type="primary" :loading="invPrint.printing" @click="doPrintInventoryBill"><el-icon><Printer/></el-icon>&nbsp;打 印</el-button>
+          </template>
+        </el-dialog>
+
+        <!-- 库存业务单 · 本次打印内容编辑 -->
+        <el-dialog v-model="invPrint.contentShow" title="库存业务单 · 编辑内容" width="760px" top="4vh"
+          append-to-body :close-on-click-modal="false">
+          <el-alert type="info" :closable="false" show-icon
+            title="这里的修改仅用于本次打印，不会修改库存批次或业务单数据。"></el-alert>
+          <div class="inv-content-section">单据信息</div>
+          <div class="inv-content-form">
+            <div class="inv-content-field span2"><label>单据标题</label><el-input v-model="invPrint.title" maxlength="30"></el-input></div>
+            <div class="inv-content-field span2"><label>公司抬头</label><el-input v-model="invPrint.company" maxlength="80"></el-input></div>
+            <div class="inv-content-field"><label>单据编号</label><el-input v-model="invPrint.form.BillNo" maxlength="40"></el-input></div>
+            <div class="inv-content-field"><label>业务日期</label><el-input v-model="invPrint.form.BillDate" type="date"></el-input></div>
+          </div>
+          <div class="inv-content-section">业务内容</div>
+          <div class="inv-content-form">
+            <div class="inv-content-field"><label>{{ invBillPartyLabel }}</label><el-input v-model="invPrint.form.Customer" maxlength="50"></el-input></div>
+            <div class="inv-content-field"><label>批次号</label><el-input v-model="invPrint.form.BatchNo" maxlength="40"></el-input></div>
+            <div class="inv-content-field"><label>缸号</label><el-input v-model="invPrint.form.TankNo" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>布种</label><el-input v-model="invPrint.form.FabricName" maxlength="50"></el-input></div>
+            <div class="inv-content-field"><label>颜色</label><el-input v-model="invPrint.form.Color" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>等级</label><el-input v-model="invPrint.form.Grade" maxlength="20"></el-input></div>
+            <div class="inv-content-field"><label>仓库</label><el-input v-model="invPrint.form.Warehouse" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>库位</label><el-input v-model="invPrint.form.Location" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>{{ invBillDestinationLabel }}</label><el-input v-model="invPrint.form.Destination" maxlength="50"></el-input></div>
+            <div class="inv-content-field"><label>司机</label><el-input v-model="invPrint.form.Driver" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>入库类型</label><el-input v-model="invPrint.form.InType" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>开单人</label><el-input v-model="invPrint.form.Operator" maxlength="30"></el-input></div>
+            <div class="inv-content-field"><label>米数</label><el-input-number v-model="invPrint.form.Meters" :min="0" :precision="2" :controls="false" style="width:100%"></el-input-number></div>
+            <div class="inv-content-field"><label>重量(kg)</label><el-input-number v-model="invPrint.form.WeightKg" :min="0" :precision="2" :controls="false" style="width:100%"></el-input-number></div>
+            <div class="inv-content-field span2"><label>备注</label><el-input v-model="invPrint.form.Remark" type="textarea" :rows="3" maxlength="300" show-word-limit></el-input></div>
+          </div>
+          <template #footer>
+            <el-button @click="resetInventoryBillPrint">恢复原单</el-button>
+            <el-button type="primary" @click="invPrint.contentShow=false">完成编辑</el-button>
+          </template>
+        </el-dialog>
+
+        <!-- 库存业务单模板设计器 -->
+        <el-dialog v-model="invPrint.templateShow" title="库存业务单模板设计器" width="min(1320px, 98vw)" top="1vh"
+          append-to-body :close-on-click-modal="false" class="flow-designer-dialog" @opened="resetInvDesignerScroll">
+          <div class="flow-designer-shell">
+            <div class="flow-designer-toolbar">
+              <span class="flow-designer-label">纸张大小</span>
+              <el-radio-group v-model="invPrint.cfg.orientation" size="small">
+                <el-radio-button label="half">两等份</el-radio-button>
+                <el-radio-button label="custom">自定义</el-radio-button>
+              </el-radio-group>
+              <template v-if="invPrint.cfg.orientation==='custom'">
+                <el-input-number v-model="invPrint.cfg.paperWidthMm" :min="50" :max="1000" :precision="1" :controls="false" size="small" style="width:90px"></el-input-number>
+                <span class="grey-subtle">×</span>
+                <el-input-number v-model="invPrint.cfg.paperHeightMm" :min="50" :max="1000" :precision="1" :controls="false" size="small" style="width:90px"></el-input-number>
+                <span class="grey-subtle">mm</span>
+              </template>
+            </div>
+            <div class="flow-designer-grid">
+              <aside class="flow-designer-palette">
+                <h4>添加元素</h4>
+                <el-button @click="addInvTextElement"><el-icon><DocumentAdd/></el-icon>&nbsp;文本</el-button>
+                <div class="flow-field-title">数据字段</div>
+                <el-button v-for="field in invFieldOptions" :key="field.token" size="small" text @click="addInvFieldElement(field)">
+                  {{ field.label }}
+                </el-button>
+              </aside>
+              <main class="flow-designer-canvas" ref="invDesignerCanvas">
+                <div class="flow-design-stage">
+                  <div class="flow-ruler-corner">mm</div>
+                  <div class="flow-ruler flow-ruler-horizontal" :style="{ width: invDesignerPaperStyle.width }">
+                    <div v-for="mark in invHorizontalRulerMarks" :key="mark.mm"
+                      class="flow-ruler-hmark" :class="{ major: mark.major }" :style="{ left: mark.pos + '%' }">
+                      <span v-if="mark.major">{{ mark.mm }}</span>
+                    </div>
+                  </div>
+                  <div class="flow-ruler flow-ruler-vertical" :style="{ height: invDesignerPaperStyle.height }">
+                    <div v-for="mark in invRulerMarks" :key="mark.mm"
+                      class="flow-ruler-mark" :class="{ major: mark.major }" :style="{ top: mark.pos + '%' }">
+                      <span v-if="mark.major">{{ mark.mm }}</span>
+                    </div>
+                  </div>
+                  <div class="flow-design-paper" :style="invDesignerPaperStyle"
+                    @mousedown.self="invPrint.selectedElementId=''">
+                    <div v-if="invPrint.showGuides" class="flow-guide-line flow-guide-v" :style="{ left: invPrint.guideX + '%' }">
+                      <span>{{ (invPrint.guideX / 100 * invPaperDimensions.width).toFixed(1) }} mm</span>
+                    </div>
+                    <div v-if="invPrint.showGuides" class="flow-guide-line flow-guide-h" :style="{ top: invPrint.guideY + '%' }">
+                      <span>{{ (invPrint.guideY / 100 * invPaperDimensions.height).toFixed(1) }} mm</span>
+                    </div>
+                    <div v-for="el in invPrint.cfg.elements" :key="el.id"
+                      class="flow-design-element"
+                      :class="{ selected: invPrint.selectedElementId===el.id }"
+                      :style="invElementStyle(el)"
+                      @mousedown.prevent="startInvElementDrag($event, el)"
+                      @click.stop="invPrint.selectedElementId=el.id">
+                      <div v-html="invElementHtml(el)" style="pointer-events:none"></div>
+                      <span v-if="invPrint.selectedElementId===el.id" class="flow-resize-handle"
+                        @mousedown.stop.prevent="startInvElementResize($event, el)"></span>
+                    </div>
+                  </div>
+                </div>
+              </main>
+              <aside class="flow-designer-inspector">
+                <template v-if="selectedInvElement">
+                  <h4>元素属性</h4>
+                  <el-form label-position="top" size="small">
+                    <el-form-item v-if="selectedInvElement.type==='text'" label="文字 / 字段">
+                      <el-input v-model="selectedInvElement.content" type="textarea" :rows="4"></el-input>
+                    </el-form-item>
+                    <div class="flow-property-pair">
+                      <el-form-item label="X %"><el-input-number v-model="selectedInvElement.x" :min="0" :max="99" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                      <el-form-item label="Y %"><el-input-number v-model="selectedInvElement.y" :min="0" :max="99" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                    </div>
+                    <div class="flow-property-pair">
+                      <el-form-item label="宽 %"><el-input-number v-model="selectedInvElement.w" :min="3" :max="100" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                      <el-form-item label="高 %"><el-input-number v-model="selectedInvElement.h" :min="2" :max="100" :step="0.5" :controls="false"></el-input-number></el-form-item>
+                    </div>
+                    <el-form-item label="字号 px"><el-input-number v-model="selectedInvElement.fontSize" :min="7" :max="48" :controls="false"></el-input-number></el-form-item>
+                    <el-form-item label="样式"><el-switch v-model="selectedInvElement.bold" active-text="加粗"></el-switch></el-form-item>
+                    <el-form-item label="对齐">
+                      <el-radio-group v-model="selectedInvElement.align">
+                        <el-radio-button label="left">左</el-radio-button><el-radio-button label="center">中</el-radio-button><el-radio-button label="right">右</el-radio-button>
+                      </el-radio-group>
+                    </el-form-item>
+                    <el-button type="danger" plain style="width:100%" @click="deleteInvElement">删除该元素</el-button>
+                  </el-form>
+                </template>
+                <div v-else class="flow-inspector-empty"><el-icon><Pointer/></el-icon></div>
+              </aside>
+            </div>
+          </div>
+          <template #footer>
+            <el-button @click="resetInvTemplate">恢复默认</el-button>
+            <el-button @click="invPrint.templateShow=false">取消</el-button>
+            <el-button type="primary" @click="saveInvTemplate">保存模板</el-button>
+          </template>
+        </el-dialog>

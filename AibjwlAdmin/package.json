@@ -1,0 +1,81 @@
+{
+  "name": "zhiyan-erp-server-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "智染云 ERP · 服务端管理后台（独立部署，桌面版托盘运行）",
+  "main": "electron/main.js",
+  "author": "智染云",
+  "scripts": {
+    "start": "node server.js",
+    "start:gui": "electron .",
+    "build": "electron-builder --win portable",
+    "build:console": "node build-sea.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "js-yaml": "^4.1.0",
+    "mysql2": "^3.24.6"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "build": {
+    "appId": "com.zhiranyun.erp.admin",
+    "productName": "智染云ERP-服务端",
+    "compression": "store",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/main.js",
+      "electron/preload.js",
+      "server.js",
+      "system/**/*",
+      "modules/**/*",
+      "bin/**/*",
+      "admin.html",
+      "erp.html",
+      "monitor.html",
+      "erp/**/*",
+      "admin/**/*",
+      "monitor/**/*",
+      "assets/**/*",
+      "hik-plugin/**/*",
+      "vendor/**/*",
+      "build/tray-*.png",
+      "build/app.ico",
+      "node_modules/**/*"
+    ],
+    "asarUnpack": [
+      "bin/ddns-go.exe",
+      "bin/ddns-go.LICENSE"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/ddns-go.exe",
+        "to": "ddns-go/ddns-go.exe"
+      },
+      {
+        "from": "bin/ddns-go.LICENSE",
+        "to": "ddns-go/LICENSE"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "智染云ERP-服务端.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3",
+    "esbuild": "^0.28.2",
+    "jimp": "^0.22.12",
+    "postject": "^1.0.0-alpha.6"
+  }
+}
