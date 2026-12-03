@@ -162,3 +162,26 @@
     @media (prefers-reduced-motion: reduce) {
       * { scroll-behavior: auto !important; transition: none !important; }
     }
+
+/* ==================== ZLM(WebRTC) 模式 · 视频网格 ==================== */
+.zlm-stage { position: absolute; inset: 0; z-index: 2; display: grid; gap: 2px; background: #060c17; }
+.zlm-stage.split-2 { grid-template-columns: repeat(2, 1fr); grid-template-rows: 1fr; }
+.zlm-stage.split-4 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+.zlm-stage.split-9 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+.zlm-cell { position: relative; min-height: 0; overflow: hidden; background: #060c17; cursor: pointer;
+  outline: 1px solid transparent; outline-offset: -1px; }
+.zlm-cell.active { outline-color: #60a5fa; }
+.zlm-cell video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #060c17; }
+.zlm-cell-tag { position: absolute; left: 6px; top: 6px; z-index: 2; display: flex; align-items: center; gap: 5px;
+  max-width: calc(100% - 12px); padding: 2px 8px; border-radius: 6px; font-size: 11px; color: #dbeafe;
+  background: rgba(3, 10, 22, .62); border: 1px solid rgba(96, 165, 250, .18); pointer-events: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zlm-cell-tag small { color: #93c5fd; }
+.zlm-cell-no { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 4px; font-size: 10px; font-weight: 700; color: #03120a; background: #60a5fa; }
+.zlm-cell.playing .zlm-cell-no { background: #22c55e; color: #03120a; }
+.zlm-cell-err { position: absolute; inset: auto 8px 8px; z-index: 2; max-height: 45%; overflow: auto;
+  padding: 6px 8px; border-radius: 6px; font-size: 11px; line-height: 1.5; color: #fecaca;
+  background: rgba(127, 29, 29, .55); border: 1px solid rgba(239, 68, 68, .3); pointer-events: none; }
+.zlm-cell-err.muted { color: #64748b; background: rgba(15, 23, 42, .6); border-color: rgba(148, 163, 184, .2); }
+.zlm-cell.connecting video { opacity: .35; }

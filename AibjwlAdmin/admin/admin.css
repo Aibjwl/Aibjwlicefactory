@@ -106,3 +106,7 @@
   .ring-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
   .muted { color: #94a3b8; }
   .ddns-log { min-height: 120px; max-height: 260px; overflow: auto; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #0f172a; color: #cbd5e1; font: 12px/1.7 Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+
+/* 监控设备「测流」结果（系统配置页/摄像头信息页） */
+.stream-test-result { margin-top: 3px; font-size: 10px; line-height: 1.4; color: #4ade80; word-break: break-all; text-align: left; }
+.stream-test-result.fail { color: #f87171; }

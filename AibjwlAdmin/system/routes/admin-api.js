@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { q, sha256 } = require('../db');
 const { PORT, ERP_BASE, DB_CONFIG } = require('../config');
 const { auth, adminAuth, sessions, ADMIN_ROLES } = require('../auth');
-const { getSysCfg, getDeviceKey, setDeviceKeyCache, logAction } = require('../syscfg');
+const { getSysCfg, getDeviceKey, setDeviceKeyCache, logAction, getZlmCfg, saveZlmCfg } = require('../syscfg');
 const { MODULE_LIST, API_CATALOG, DEFAULT_ROLE_PAGES } = require('../constants');
 
 function registerAdminApi(app) {
@@ -118,7 +118,10 @@ function registerAdminApi(app) {
     try {
       const cfg = await getSysCfg();
       // 设备密钥属敏感项，仅「厂长 / 管理员」可见（原业务服务端的规则，合并后保留）
-      if (ADMIN_ROLES.includes(req.user.role)) cfg.deviceKey = await getDeviceKey();
+      if (ADMIN_ROLES.includes(req.user.role)) {
+        cfg.deviceKey = await getDeviceKey();
+        cfg.zlm = await getZlmCfg(); // 视频流转发配置（仅管理员可见/可改）
+      }
       cfg.erpBase = ERP_BASE;
       res.json({ ok: true, data: cfg });
     } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
@@ -126,7 +129,7 @@ function registerAdminApi(app) {
 
   app.put('/api/sysconfig', adminAuth, async (req, res) => {
     try {
-      const { company, factory, address, phone, workStart, workEnd, modules, warehouses } = req.body || {};
+      const { company, factory, address, phone, workStart, workEnd, modules, warehouses, zlm } = req.body || {};
       const timeRe = /^([01]?\d|2[0-3]):[0-5]\d$/;
       if (workStart !== undefined && !timeRe.test(workStart)) return res.status(400).json({ ok: false, message: '上班时间格式应为 HH:MM' });
       if (workEnd !== undefined && !timeRe.test(workEnd)) return res.status(400).json({ ok: false, message: '下班时间格式应为 HH:MM' });
@@ -161,7 +164,11 @@ function registerAdminApi(app) {
         await q('INSERT INTO Config (K, V) VALUES (?, ?) ON DUPLICATE KEY UPDATE V = VALUES(V)',
           ['WAREHOUSES', JSON.stringify(warehouses.map(w => ({ Name: String(w.Name).trim(), Capacity: Number(w.Capacity) })))]);
       }
-      await logAction('系统配置', '系统参数已更新（公司信息 / 考勤规则 / 功能开放）', req.user.Name);
+      if (zlm !== undefined) {
+        if (typeof zlm !== 'object' || Array.isArray(zlm)) return res.status(400).json({ ok: false, message: 'zlm 格式错误' });
+        await saveZlmCfg(zlm);
+      }
+      await logAction('系统配置', zlm !== undefined ? '视频流转发（ZLM）配置已更新' : '系统参数已更新（公司信息 / 考勤规则 / 功能开放）', req.user.Name);
       res.json({ ok: true, data: await getSysCfg() });
     } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
   });

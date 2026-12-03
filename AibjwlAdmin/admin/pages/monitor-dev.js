@@ -19,6 +19,39 @@ window.ADMIN_MIXINS['monitor-dev'] = {
     },
   },
   methods: {
+    // 测试拉流：验证设备 RTSP 可达（需已在系统配置启用并填写 ZLM）
+    async testStreamPull(row) {
+      if (row.streamTesting) return;
+      row.streamTesting = true;
+      row.streamResult = '';
+      row.streamTestFail = false;
+      try {
+        const j = await this.api('/api/admin/monitor-stream/test/' + row.Id, { method: 'POST' });
+        if (j.ok && j.data.online) {
+          if (j.data.h265Warning) {
+            row.streamResult = j.data.h265Warning;
+            row.streamTestFail = true;
+            EP.ElMessage.warning(j.data.h265Warning);
+          } else {
+            row.streamResult = '拉流成功 · ' + (j.data.codec || '码流在线');
+            EP.ElMessage.success('设备拉流成功（' + (j.data.codec || '在线') + '）');
+          }
+        } else if (j.ok) {
+          row.streamResult = '代理已注册但码流未出现，请检查设备网络与账号';
+          row.streamTestFail = true;
+          EP.ElMessage.warning(row.streamResult);
+        } else {
+          row.streamResult = j.message || '拉流失败';
+          row.streamTestFail = true;
+          EP.ElMessage.error(j.message || '拉流失败');
+        }
+      } catch (e) {
+        row.streamResult = e.message || '请求失败';
+        row.streamTestFail = true;
+        EP.ElMessage.error(row.streamResult);
+      }
+      row.streamTesting = false;
+    },
     monitorTypeLabel(type) {
       return type === 'recorder' ? '录像机' : 'IP 摄像头';
     },

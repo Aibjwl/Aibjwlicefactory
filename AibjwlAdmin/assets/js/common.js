@@ -39,3 +39,55 @@ ZY.copyText = async function copyText(text) {
     return ok;
   } catch (e) { return false; }
 };
+
+/* ---------------- WebRTC 播放（ZLMediaKit 信令） ----------------
+ * 与 ZLM 交换 SDP 后收流到 video 元素（免插件预览，延迟 <1s）。
+ * signalingUrl 由服务端下发：http://zlm:8080/index/api/webrtc?app=..&stream=..&type=play
+ * 返回 RTCPeerConnection（调用方持有以便关闭）；失败时 throw（message 中文）。
+ */
+ZY.rtc = {
+  async play(signalingUrl, videoEl, onState) {
+    if (!window.RTCPeerConnection) throw new Error('当前浏览器不支持 WebRTC');
+    const pc = new RTCPeerConnection();
+    // 纯收流：显式声明 recvonly，ZLM 才会应答媒体方向
+    pc.addTransceiver('video', { direction: 'recvonly' });
+    pc.addTransceiver('audio', { direction: 'recvonly' });
+    const stream = new MediaStream();
+    pc.addEventListener('track', (e) => {
+      stream.addTrack(e.track);
+      if (videoEl.srcObject !== stream) videoEl.srcObject = stream;
+      videoEl.play().catch(() => {});
+    });
+    pc.addEventListener('connectionstatechange', () => {
+      if (onState) onState(pc.connectionState); // checking/connected/disconnected/failed/closed
+    });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    // 稍等候选地址收集（服务端会随 answer 回自己的候选，本端不必等全，1 秒上限）
+    await new Promise((resolve) => {
+      if (pc.iceGatheringState === 'complete') return resolve();
+      const done = () => { pc.removeEventListener('icegatheringstatechange', h); resolve(); };
+      const h = () => { if (pc.iceGatheringState === 'complete') done(); };
+      pc.addEventListener('icegatheringstatechange', h);
+      setTimeout(done, 1000);
+    });
+    const res = await fetch(signalingUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: pc.localDescription.sdp,
+    });
+    const j = await res.json().catch(() => ({ code: -1, msg: '信令响应解析失败' }));
+    if (j.code !== 0) throw new Error(j.msg || ('信令失败 code=' + j.code));
+    await pc.setRemoteDescription({ type: 'answer', sdp: j.sdp });
+    return pc;
+  },
+  // 关闭某 video 元素上的播放（取回 pc 引用由调用方保存；此方法做界面级清理）
+  stop(videoEl) {
+    if (!videoEl) return;
+    if (videoEl.srcObject) {
+      (videoEl.srcObject.getTracks() || []).forEach((t) => { try { t.stop(); } catch (e) {} });
+      videoEl.srcObject = null;
+    }
+    videoEl.pause && videoEl.pause();
+  },
+};

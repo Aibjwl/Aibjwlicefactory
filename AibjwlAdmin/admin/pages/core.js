@@ -20,6 +20,8 @@ window.ADMIN_MIXINS['core'] = {
       ov: { service: {}, sys: {}, db: {} },
       sysForm: { company: '', factory: '', address: '', phone: '' },
       sysSaving: false,
+      zlmForm: { enabled: false, apiUrl: '', secret: '' },
+      zlmSaving: false,
       autoTimer: null,
       genDlg: { visible: false, saving: false, machineCode: '', forever: true, days: 365, note: '', result: '', resultExp: '', resultVisible: false },
       termDevList: [], termDevLoading: false,

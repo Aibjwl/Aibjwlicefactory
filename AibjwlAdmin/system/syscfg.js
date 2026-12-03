@@ -48,6 +48,30 @@ async function getDeviceKey() {
 // 后台重置密钥后立即生效
 function setDeviceKeyCache(key) { _deviceKeyCache = key; }
 
+/* ---------------- 视频流转发（ZLMediaKit）配置 ----------------
+ * 管理后台「系统配置」维护，存 Config.K = 'ZLM_CONFIG'：
+ * { enabled, apiUrl, secret }；功能模块（monitor-stream）通过 ctx.getZlmCfg 读取。
+ */
+async function getZlmCfg() {
+  try {
+    const r = await q("SELECT V FROM Config WHERE K = 'ZLM_CONFIG'");
+    let cfg = {};
+    try { cfg = JSON.parse(r[0].V) || {}; } catch (e) {}
+    return {
+      enabled: !!cfg.enabled,
+      apiUrl: String(cfg.apiUrl || '').trim().replace(/\/+$/, ''),
+      secret: String(cfg.secret || ''),
+    };
+  } catch (e) { return { enabled: false, apiUrl: '', secret: '' }; }
+}
+
+async function saveZlmCfg(z) {
+  const apiUrl = String(z.apiUrl || '').trim().replace(/\/+$/, '');
+  if (z.enabled && !/^https?:\/\//i.test(apiUrl)) throw new Error('ZLM API 地址必须以 http:// 或 https:// 开头');
+  await q('INSERT INTO Config (K, V) VALUES (?, ?) ON DUPLICATE KEY UPDATE V = VALUES(V)',
+    ['ZLM_CONFIG', JSON.stringify({ enabled: !!z.enabled, apiUrl, secret: String(z.secret || '').trim() })]);
+}
+
 // 写审计日志：GreyFabricLog.BatchId 为 NOT NULL，后台操作统一记 BatchId = 0（非批次操作）
 async function logAction(action, detail, operator) {
   try {
@@ -65,4 +89,4 @@ async function logAction(action, detail, operator) {
   } catch (e) {}
 })();
 
-module.exports = { getSysCfg, getDeviceKey, setDeviceKeyCache, logAction };
+module.exports = { getSysCfg, getDeviceKey, setDeviceKeyCache, logAction, getZlmCfg, saveZlmCfg };

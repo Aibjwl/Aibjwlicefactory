@@ -1,0 +1,203 @@
+// 功能模块：视频监控流转发（ZLMediaKit · WebRTC 免插件预览）
+// ----------------------------------------------------------
+// 职责：
+//   1. 按需拉流：观看时把 MonitorDevice 的 RTSP 地址通过 ZLM addStreamProxy
+//      注册为拉流代理（流标识 monitor/dev{id}[c{通道}]），无人观看由 ZLM 自动断流；
+//   2. 给浏览器下发 WebRTC 信令地址（前端 ZY.rtc 与 ZLM 直连交换 SDP，流不经过本服务）；
+//   3. 管理端"测试拉流"：验证设备 RTSP 可达性（连通 + 码流在线）。
+// 配置：管理后台「系统配置 → 视频流转发」维护，存 Config.K='ZLM_CONFIG'（见 system/syscfg.js）。
+// 回退：未启用 ZLM 时 monitor 端走原海康 WebSDK 插件模式，本模块接口自动返回未启用状态。
+// 注意：RTSP 账号密码只在本模块使用，绝不下发浏览器；WebRTC 信令接口不带 secret。
+module.exports = function registerMonitorStream(app, ctx) {
+  const { q, getZlmCfg, adminAuth } = ctx;
+
+  const STREAM_APP = 'monitor';           // ZLM 上的应用名（流标识 monitor/devN）
+  const SIGNED = /monitor/;               // 与 monitor-devices 相同的页面角色判定（rolePages.monitor）
+
+  // 与 monitor-devices 同款角色检查：具有监控页面权限的登录用户
+  function clientMonitorAuth(req, res, next) {
+    return ctx.auth((req, res, () => {
+      const rolePages = (req.user && req.user.RolePages) || ctx.defaultRolePages[req.user.Role] || [];
+      if (!rolePages.includes('monitor')) return res.status(403).json({ ok: false, message: '无监控查看权限' });
+      next();
+    })(req, res, next));
+  }
+
+  /* ---------------- ZLM API 客户端 ---------------- */
+  async function zlmApi(zlm, path, params = {}) {
+    const url = new URL(zlm.apiUrl + path);
+    url.searchParams.set('secret', zlm.secret);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      return await r.json();
+    } catch (e) {
+      const err = new Error('无法连接视频流服务（' + zlm.apiUrl + '），请在管理后台检查 ZLM 配置');
+      err.code = 'ZLM_UNREACHABLE';
+      throw err;
+    } finally { clearTimeout(timer); }
+  }
+
+  async function zlmMediaList(zlm) {
+    const r = await zlmApi(zlm, '/index/api/getMediaList');
+    if (r.code !== 0) throw new Error('视频流服务返回错误：' + (r.msg || r.code));
+    return (r.data || []).filter((m) => m.app === STREAM_APP);
+  }
+
+  /* ---------------- RTSP 地址拼装（凭据不出服务端） ---------------- */
+  const BRAND_RTSP = {
+    hikvision: (ch, sub) => '/Streaming/Channels/' + ch + (sub ? '02' : '01'),
+    dahua: (ch, sub) => '/cam/realmonitor?channel=' + ch + '&subtype=' + (sub ? 1 : 0),
+    uniview: (ch) => '/unicast/c' + ch + '/s0/live',
+    huawei: (ch) => '/LiveMedia/ch' + ch + '/Media1',
+    tplink: (ch) => '/stream' + ch,
+    generic: (ch) => '/live/ch' + ch,
+  };
+  function rtspUrlOf(row, channel) {
+    const ch = Number(channel) || Number(row.Channel) || 1;
+    const sub = row.StreamType === 'sub';
+    const path = (row.StreamPath && String(row.StreamPath).trim())
+      ? String(row.StreamPath).trim()
+      : (BRAND_RTSP[row.Brand] || BRAND_RTSP.generic)(ch, sub);
+    const auth = row.Username
+      ? encodeURIComponent(row.Username) + ':' + encodeURIComponent(row.Password || '') + '@' : '';
+    const port = row.Port ? ':' + row.Port : '';
+    return 'rtsp://' + auth + row.Host + port + path;
+  }
+
+  /* ---------------- 拉流代理管理 ---------------- */
+  // 记录各流的 RTSP 配置指纹：设备配置变化后自动重拉
+  const proxyHash = new Map(); // streamKey -> url
+
+  async function ensureProxy(row, channel) {
+    const zlm = await getZlmCfg();
+    if (!zlm.enabled || !zlm.apiUrl) { const e = new Error('视频流转发未启用，请在管理后台「系统配置」中配置'); e.code = 'ZLM_DISABLED'; throw e; }
+    const ch = Number(channel) || Number(row.Channel) || 1;
+    const streamKey = 'dev' + row.Id + (ch > 1 ? 'c' + ch : '');
+    const url = rtspUrlOf(row, ch);
+    const key = STREAM_APP + '/' + streamKey;
+    const online = (await zlmMediaList(zlm)).some((m) => m.stream === streamKey);
+    if (!online || proxyHash.get(streamKey) !== url) {
+      if (proxyHash.has(streamKey)) { await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {}); }
+      const r = await zlmApi(zlm, '/index/api/addStreamProxy', {
+        app: STREAM_APP, stream: streamKey, url,
+        enable_hls: 0, enable_mp4: 0, enable_ts: 0, enable_fmp4: 0, // 回放暂搁置，不落盘
+        enable_rtsp: 1, enable_rtmp: 1,
+        timeout_sec: 15, rtp_type: 0, retry_count: -1,
+      });
+      if (r.code !== 0 && !(r.data && r.data.key && r.data.key === key)) {
+        const e = new Error('拉流失败：' + (r.msg || ('code=' + r.code)) + '（请检查设备网络/账号/码流编码，需 H264）');
+        e.code = 'PROXY_FAIL';
+        throw e;
+      }
+      proxyHash.set(streamKey, url);
+    }
+    return { zlm, streamKey };
+  }
+
+  function deviceToPublic(row) { // 不含账号密码
+    return {
+      Id: row.Id, Name: row.Name, DeviceType: row.DeviceType, Brand: row.Brand,
+      GroupId: row.GroupId, GroupName: row.GroupName || '', Location: row.Location || '',
+      ChannelCount: row.ChannelCount || 0, Channel: row.Channel || 1,
+      StreamType: row.StreamType || 'main', Enabled: !!row.Enabled,
+    };
+  }
+
+  const deviceCols = 'Id, Name, DeviceType, Brand, GroupId, Host, Port, Username, Password, ChannelCount, Channel, StreamType, StreamPath, Enabled';
+
+  /* ---------------- 前端接口 ---------------- */
+  // 播放模式探测：前端据此切换 ZLM(WebRTC) / 海康插件 双模式
+  app.get('/api/monitor/stream-mode', clientMonitorAuth, async (req, res) => {
+    const zlm = await getZlmCfg();
+    res.json({ ok: true, data: { enabled: zlm.enabled && !!zlm.apiUrl } });
+  });
+
+  // ZLM 模式设备清单：所有已启用且配置了接入地址的设备（不限品牌）
+  app.get('/api/monitor/stream-devices', clientMonitorAuth, async (req, res) => {
+    try {
+      const rows = await q(
+        'SELECT ' + deviceCols + ', (SELECT Name FROM MonitorDeviceGroup g WHERE g.Id = d.GroupId) AS GroupName ' +
+        'FROM MonitorDevice d WHERE Enabled = 1 AND Host IS NOT NULL AND Host <> \'\' ORDER BY GroupId, Id'
+      );
+      res.json({ ok: true, data: rows.map(deviceToPublic) });
+    } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+  });
+
+  // 点播：返回 WebRTC 信令地址（浏览器与 ZLM 直连，流不经过本服务）
+  app.get('/api/monitor/stream/:id(\\d+)', clientMonitorAuth, async (req, res) => {
+    try {
+      const rows = await q('SELECT ' + deviceCols + ' FROM MonitorDevice WHERE Id = ? AND Enabled = 1', [req.params.id]);
+      if (!rows.length) return res.status(404).json({ ok: false, message: '设备不存在或已停用' });
+      const { zlm, streamKey } = await ensureProxy(rows[0], req.query.channel);
+      res.json({
+        ok: true,
+        data: {
+          Id: rows[0].Id, Name: rows[0].Name,
+          Signaling: zlm.apiUrl + '/index/api/webrtc?app=' + STREAM_APP + '&stream=' + streamKey + '&type=play',
+          StreamKey: streamKey,
+        },
+      });
+    } catch (e) {
+      res.status(e.code === 'ZLM_DISABLED' || e.code === 'ZLM_UNREACHABLE' || e.code === 'PROXY_FAIL' ? 502 : 500)
+        .json({ ok: false, message: e.message });
+    }
+  });
+
+  // 停止观看（可选调用；无人观看时 ZLM 也会按 streamNoneReaderDelayMS 自动断流）
+  app.delete('/api/monitor/stream/:id(\\d+)', clientMonitorAuth, async (req, res) => {
+    try {
+      const ch = Number(req.query.channel) || 1;
+      const streamKey = 'dev' + req.params.id + (ch > 1 ? 'c' + ch : '');
+      const zlm = await getZlmCfg();
+      proxyHash.delete(streamKey);
+      if (zlm.enabled && zlm.apiUrl) {
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key: STREAM_APP + '/' + streamKey }).catch(() => {});
+      }
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+  });
+
+  /* ---------------- 管理端：测试拉流 ---------------- */
+  // 验证设备 RTSP 可达（拉流成功 + 码流出现即通过）
+  app.post('/api/admin/monitor-stream/test/:id(\\d+)', adminAuth, async (req, res) => {
+    try {
+      const rows = await q('SELECT ' + deviceCols + ' FROM MonitorDevice WHERE Id = ?', [req.params.id]);
+      if (!rows.length) return res.status(404).json({ ok: false, message: '设备不存在' });
+      const { zlm, streamKey } = await ensureProxy(rows[0], req.query.channel);
+      // 拉流注册后稍等码流到达
+      await new Promise((r) => setTimeout(r, 2500));
+      const item = (await zlmMediaList(zlm)).find((m) => m.stream === streamKey);
+      const video = item && (item.tracks || []).find((t) => t.codec_id_name && /H264|H265|VP8|VP9|AV1/i.test(t.codec_id_name || ''));
+      const isH265 = !!(item && (item.tracks || []).some((t) => /H265/i.test(t.codec_id_name || '')));
+      res.json({
+        ok: true,
+        data: {
+          online: !!item,
+          codec: video ? video.codec_id_name : null,
+          h265Warning: isH265 ? '该设备码流为 H265，浏览器 WebRTC 无法解码，请把设备码流改为 H264 后重试' : null,
+          streamKey,
+        },
+      });
+    } catch (e) {
+      res.status(e.code === 'ZLM_DISABLED' || e.code === 'ZLM_UNREACHABLE' || e.code === 'PROXY_FAIL' ? 502 : 500)
+        .json({ ok: false, message: e.message });
+    }
+  });
+
+  // 停止测试拉流
+  app.delete('/api/admin/monitor-stream/test/:id(\\d+)', adminAuth, async (req, res) => {
+    try {
+      const ch = Number(req.query.channel) || 1;
+      const streamKey = 'dev' + req.params.id + (ch > 1 ? 'c' + ch : '');
+      const zlm = await getZlmCfg();
+      proxyHash.delete(streamKey);
+      if (zlm.enabled && zlm.apiUrl) {
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key: STREAM_APP + '/' + streamKey }).catch(() => {});
+      }
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+  });
+};

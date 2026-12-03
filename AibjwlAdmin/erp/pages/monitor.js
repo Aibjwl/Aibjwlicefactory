@@ -14,8 +14,19 @@ window.ERP_MIXINS['monitor'] = {
   methods: {
     async ensureMonitorFrame() {
       if (this.monitorFrameUrl || this.monitorFrameLoading) return;
+      // ZLM 视频流转发模式：网页免插件预览，桌面/浏览器均可直接打开
+      try {
+        const res = await ZY.http.request('/api/monitor/stream-mode', {}, this.token ? { Authorization: 'Bearer ' + this.token } : {});
+        if (res.status !== 401) {
+          const j = await ZY.http.json(res);
+          if (j && j.ok && j.data && j.data.enabled) {
+            this.monitorFrameUrl = '/monitor.html?_t=' + Date.now();
+            return;
+          }
+        }
+      } catch (error) { /* 探测失败按未启用处理，走插件模式 */ }
       if (!window.winAPI || !window.winAPI.getHikWebSdkBase) {
-        this.monitorFrameError = '视频监控仅支持桌面客户端。请关闭网页端，使用智染云 ERP 客户端打开。';
+        this.monitorFrameError = '视频监控需要桌面客户端（或由管理员启用「视频流转发」后网页直接访问）。';
         return;
       }
       this.monitorFrameLoading = true;

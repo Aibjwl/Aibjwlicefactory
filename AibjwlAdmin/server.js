@@ -95,6 +95,7 @@ const moduleCtx = {
   notViewer: authx.notViewer,
   getDeviceKey: syscfg.getDeviceKey, // 设备密钥统一走 system/syscfg（后台重置后即时生效）
   getSysCfg: syscfg.getSysCfg,
+  getZlmCfg: syscfg.getZlmCfg,
   logAction: syscfg.logAction,
   erpBase: ERP_BASE,
   getLanUrls: lanAddrs,

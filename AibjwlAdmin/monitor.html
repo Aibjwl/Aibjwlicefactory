@@ -15,7 +15,7 @@
     <header class="topbar">
       <div class="title-wrap">
         <h1 class="title">视频监控</h1>
-        <div class="subtitle">服务端设备配置 · 实时预览(单画面 / 2 / 4 / 9 分屏) · 录像回放</div>
+        <div class="subtitle">{{ zlmEnabled ? '服务端设备配置 · WebRTC 实时预览（单画面 / 2 / 4 / 9 分屏）· 免插件' : '服务端设备配置 · 实时预览(单画面 / 2 / 4 / 9 分屏) · 录像回放' }}</div>
       </div>
       <div class="top-actions">
         <span class="status-pill" role="status" aria-atomic="true"><i></i>{{ cameras.length }} 个设备可用</span>
@@ -37,7 +37,8 @@
         </div>
         <div v-if="loading" class="loading-wrap"><el-icon class="is-loading"><Loading/></el-icon></div>
         <div v-else-if="!filteredGroups.length" class="empty-list">
-          暂无可用海康监控设备<br>请先在服务端「摄像头信息」中启用设备
+          <template v-if="zlmEnabled">暂无可用监控设备<br>请先在服务端「摄像头信息」中启用设备</template>
+          <template v-else>暂无可用海康监控设备<br>请先在服务端「摄像头信息」中启用设备</template>
         </div>
         <div v-else class="camera-list">
           <section v-for="group in filteredGroups" :key="group.name">
@@ -73,7 +74,7 @@
           <div class="mode-tabs" role="tablist" aria-label="播放模式">
             <button type="button" class="mode-tab" :class="{ active: mode === 'live' }" role="tab"
               :aria-selected="mode === 'live'" @click="setMode('live')">实时预览</button>
-            <button type="button" class="mode-tab" :class="{ active: mode === 'playback' }" role="tab"
+            <button v-if="!zlmEnabled" type="button" class="mode-tab" :class="{ active: mode === 'playback' }" role="tab"
               :aria-selected="mode === 'playback'" @click="setMode('playback')">录像回放</button>
           </div>
         </div>
@@ -81,12 +82,26 @@
         <div v-if="pageMessage" class="notice" role="alert">{{ pageMessage }}</div>
 
         <div class="player-shell">
-          <iframe v-if="playerSrc" id="hikPlayerFrame" :key="playerKey" ref="playerFrame" class="player-frame"
+          <iframe v-if="!zlmEnabled && playerSrc" id="hikPlayerFrame" :key="playerKey" ref="playerFrame" class="player-frame"
             :src="playerSrc" title="海康视频播放器" allow="fullscreen" @load="onFrameLoad"></iframe>
-          <div v-if="mode === 'live' && split > 1" class="grid-guide" :class="'split-' + split" aria-hidden="true">
+          <div v-if="zlmEnabled" class="zlm-stage" :class="'split-' + split">
+            <div v-for="i in slotCount" :key="i" class="zlm-cell"
+              :class="{ active: activeSlot === i - 1, playing: slots[i - 1].zlmPlaying, connecting: slots[i - 1].zlmConnecting, failed: !!slots[i - 1].error }"
+              @click="activeSlot = i - 1">
+              <video :ref="(el) => setZlmEl(i - 1, el)" muted autoplay playsinline></video>
+              <div class="zlm-cell-tag">
+                <span class="zlm-cell-no">{{ i }}</span>
+                {{ slotName(slots[i - 1]) }}<small v-if="slots[i - 1].cameraId && (selectedCamera && selectedCamera.DeviceType === 'recorder' && selectedCamera.ChannelCount > 1 && activeSlot === i - 1)"> · 通道 {{ slots[i - 1].channel }}</small>
+              </div>
+              <div v-if="slots[i - 1].error" class="zlm-cell-err">{{ slots[i - 1].error }}</div>
+              <div v-else-if="slots[i - 1].zlmConnecting" class="zlm-cell-err">连接中…</div>
+              <div v-else-if="!slots[i - 1].cameraId" class="zlm-cell-err muted">未分配设备</div>
+            </div>
+          </div>
+          <div v-if="!zlmEnabled && mode === 'live' && split > 1" class="grid-guide" :class="'split-' + split" aria-hidden="true">
             <div v-for="i in slotCount" :key="i" class="guide-cell"><span>窗口 {{ i }}</span></div>
           </div>
-          <div v-if="!videoStarted" class="player-placeholder">
+          <div v-if="!videoStarted && !(zlmEnabled && zlmPlayingCount)" class="player-placeholder">
             <span class="stage-corner tl"></span>
             <span class="stage-corner tr"></span>
             <span class="stage-corner bl"></span>

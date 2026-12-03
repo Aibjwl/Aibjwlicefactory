@@ -6,7 +6,11 @@ window.ADMIN_MIXINS['syscfg'] = {
     async loadSysCfg() {
       try {
         const j = await this.api('/api/sysconfig');
-        if (j.ok) this.sysForm = { company: j.data.company || '', factory: j.data.factory || '', address: j.data.address || '', phone: j.data.phone || '' };
+        if (!j.ok) return;
+        this.sysForm = { company: j.data.company || '', factory: j.data.factory || '', address: j.data.address || '', phone: j.data.phone || '' };
+        if (j.data.zlm) {
+          this.zlmForm = { enabled: !!j.data.zlm.enabled, apiUrl: j.data.zlm.apiUrl || '', secret: j.data.zlm.secret || '' };
+        }
       } catch (e) {}
     },
     async saveSysCfg() {
@@ -19,6 +23,17 @@ window.ADMIN_MIXINS['syscfg'] = {
         else EP.ElMessage.error(j.message || '保存失败');
       } catch (e) { EP.ElMessage.error('无法连接服务器'); }
       this.sysSaving = false;
+    },
+    async saveZlmCfg() {
+      const f = this.zlmForm;
+      if (f.enabled && !/^https?:\/\/.+/.test(String(f.apiUrl || ''))) return EP.ElMessage.warning('启用转发时需填写 ZLM API 地址（http://IP:8080）');
+      this.zlmSaving = true;
+      try {
+        const j = await this.api('/api/sysconfig', { method: 'PUT', body: JSON.stringify({ zlm: { enabled: !!f.enabled, apiUrl: f.apiUrl, secret: f.secret } }) });
+        if (j.ok) EP.ElMessage.success('视频流配置已保存，监控页刷新后生效');
+        else EP.ElMessage.error(j.message || '保存失败');
+      } catch (e) { EP.ElMessage.error('无法连接服务器'); }
+      this.zlmSaving = false;
     },
   },
 };

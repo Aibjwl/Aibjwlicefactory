@@ -13,7 +13,7 @@ function todayString() {
 }
 
 function emptySlot() {
-  return { cameraId: null, channel: 1, playing: false, error: '' };
+  return { cameraId: null, channel: 1, playing: false, error: '', zlmPlaying: false, zlmConnecting: false, zlmPc: null };
 }
 
 createApp({
@@ -23,6 +23,7 @@ createApp({
     return {
       token: localStorage.getItem('erp_token') || '',
       desktop: params.get('desktop') === '1',
+      zlmEnabled: false, // ZLM(WebRTC 免插件)模式，由 /api/monitor/stream-mode 探测
       cameras: [],
       cameraCredentials: {},
       loading: false,
@@ -58,6 +59,9 @@ createApp({
     playingCount() {
       return this.slots.slice(0, this.slotCount).filter((slot) => slot.playing).length;
     },
+    zlmPlayingCount() {
+      return this.slots.slice(0, this.slotCount).filter((slot) => slot.zlmPlaying).length;
+    },
     selectedId() {
       const slot = this.slots[this.activeSlot];
       return slot ? slot.cameraId : null;
@@ -81,10 +85,11 @@ createApp({
     },
     playerSrc() {
       // 带版本号：避免客户端沿用旧缓存的播放器页面/脚本（旧资源曾设置 max-age=1d）
-      return this.desktop ? '/hik-plugin/custom/player.html?slot=0&_v=' + this.playerKey : '';
+      return !this.zlmEnabled && this.desktop ? '/hik-plugin/custom/player.html?slot=0&_v=' + this.playerKey : '';
     },
   },
   async mounted() {
+    await this.detectZlm();
     await this.loadCameras();
     window.addEventListener('message', this.onPlayerMessage);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
@@ -97,11 +102,90 @@ createApp({
     clearTimeout(this.connectTimer);
   },
   methods: {
+    /* ---------------- ZLM(WebRTC) 模式 ---------------- */
+    async detectZlm() {
+      try {
+        const response = await fetch('/api/monitor/stream-mode', {
+          headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+          cache: 'no-store',
+        });
+        const json = await response.json().catch(() => null);
+        this.zlmEnabled = !!(json && json.ok && json.data && json.data.enabled);
+      } catch (error) { this.zlmEnabled = false; }
+    },
+    setZlmEl(index, el) {
+      this._zlmEls = this._zlmEls || {};
+      this._zlmEls[index] = el;
+    },
+    async zlmFetch(url, opts) {
+      const response = await fetch(url, Object.assign({
+        headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
+        cache: 'no-store',
+      }, opts || {}));
+      const json = await response.json().catch(() => null);
+      if (response.status === 401) throw new Error('登录已过期，请返回 ERP 重新登录');
+      if (!json || !json.ok) throw new Error((json && json.message) || '请求失败');
+      return json;
+    },
+    async zlmStartSlot(index) {
+      const slot = this.slots[index];
+      const camera = this.cameras.find((item) => item.Id === slot.cameraId);
+      if (!camera) return;
+      this.zlmStopSlot(index, false);
+      slot.error = '';
+      slot.zlmConnecting = true;
+      const videoEl = this._zlmEls && this._zlmEls[index];
+      if (!videoEl) { slot.zlmConnecting = false; slot.error = '窗口尚未就绪'; return; }
+      try {
+        const json = await this.zlmFetch('/api/monitor/stream/' + slot.cameraId + (slot.channel > 1 ? '?channel=' + slot.channel : ''));
+        slot.zlmPc = await ZY.rtc.play(json.data.Signaling, videoEl, (state) => {
+          if ((state === 'failed' || state === 'disconnected') && slot.zlmPlaying) {
+            slot.error = '连接中断，请重新预览';
+            slot.zlmPlaying = false;
+          }
+        });
+        slot.zlmPlaying = true;
+      } catch (error) {
+        slot.error = error.message || '播放失败';
+        ZY.rtc.stop(videoEl);
+      } finally {
+        slot.zlmConnecting = false;
+      }
+    },
+    zlmStopSlot(index, notify) {
+      const slot = this.slots[index];
+      if (!slot) return;
+      if (slot.zlmPc) { try { slot.zlmPc.close(); } catch (error) {} slot.zlmPc = null; }
+      if (this._zlmEls && this._zlmEls[index]) ZY.rtc.stop(this._zlmEls[index]);
+      if (slot.cameraId && notify !== false && slot.zlmPlaying) {
+        // 通知服务端停止拉流（尽力而为，失败不影响界面）
+        this.zlmFetch('/api/monitor/stream/' + slot.cameraId + (slot.channel > 1 ? '?channel=' + slot.channel : ''), { method: 'DELETE' }).catch(() => {});
+      }
+      slot.zlmPlaying = false;
+      slot.zlmConnecting = false;
+    },
+    async zlmStartAll() {
+      if (!this.slots[this.activeSlot].cameraId && this.split === 1) {
+        this.pageMessage = '请先从左侧选择监控设备。';
+        return;
+      }
+      this.pageMessage = '';
+      this.starting = true;
+      for (let i = 0; i < this.slotCount; i++) {
+        if (this.slots[i].cameraId) await this.zlmStartSlot(i); // 串行连接，避免并发拉流风暴
+      }
+      this.starting = false;
+    },
+    zlmStopAll() {
+      for (let i = 0; i < this.slots.length; i++) this.zlmStopSlot(i, i < this.slotCount);
+      this.starting = false;
+    },
     async loadCameras() {
       this.loading = true;
       this.pageMessage = '';
       try {
-        const response = await fetch('/api/monitor/devices', {
+        const endpoint = this.zlmEnabled ? '/api/monitor/stream-devices' : '/api/monitor/devices';
+        const response = await fetch(endpoint, {
           headers: this.token ? { Authorization: `Bearer ${this.token}` } : {},
           cache: 'no-store',
         });
@@ -142,6 +226,7 @@ createApp({
         slot.playing = false;
         this.videoStarted = this.playingCount > 0;
       }
+      if (slot.zlmPc || slot.zlmPlaying || slot.zlmConnecting) this.zlmStopSlot(index, true);
       slot.cameraId = camera.Id;
       slot.channel = 1;
       slot.error = '';
@@ -152,6 +237,7 @@ createApp({
       if (slot.playing) {
         try { this.playerCommand('stopWindow', { wndIndex: index }); } catch (error) {}
       }
+      if (slot.zlmPc || slot.zlmPlaying || slot.zlmConnecting) this.zlmStopSlot(index, true);
       Object.assign(slot, emptySlot());
       this.videoStarted = this.playingCount > 0;
     },
@@ -175,11 +261,16 @@ createApp({
         return;
       }
       const wasPlaying = this.videoStarted;
+      const wasZlmPlaying = this.zlmEnabled && this.zlmPlayingCount > 0;
       this.stopPlayback();
       this.split = split;
       if (this.activeSlot >= this.slotCount) this.activeSlot = 0;
       this.pendingReplay = wasPlaying;
       this.playerStatus = '正在切换 ' + split + ' 分屏…';
+      if (wasZlmPlaying) {
+        // ZLM 模式：切换分屏后自动重连各窗口（设备分配保留在 slots 上）
+        this.$nextTick(() => this.zlmStartAll());
+      }
       if (this.playerReady) {
         try { this.playerCommand('layout', { split }); } catch (error) {}
       }
@@ -201,6 +292,11 @@ createApp({
       return `${camera.Channel || 1} 通道 · ${camera.StreamType === 'sub' ? '子码流' : '主码流'}`;
     },
     deviceSummary(camera) {
+      if (this.zlmEnabled) {
+        const brands = { hikvision: '海康', dahua: '大华', uniview: '宇视', huawei: '华为', tplink: 'TP-LINK' };
+        const brand = brands[camera.Brand] || '网络' + (camera.DeviceType === 'recorder' ? '录像机' : '摄像头');
+        return brand + ' · RTSP 转发 · ' + (camera.StreamType === 'sub' ? '子码流' : '主码流');
+      }
       const brand = camera.DeviceType === 'recorder' ? '海康录像机' : '海康 IP 摄像头';
       return `${brand} · ${camera.Host}${camera.Port ? ':' + camera.Port : ''} · ${camera.StreamType === 'sub' ? '子码流' : '主码流'}`;
     },
@@ -334,6 +430,7 @@ createApp({
     },
     async startPlayback() {
       if (this.starting) return;
+      if (this.zlmEnabled) return this.zlmStartAll(); // WebRTC 模式：单画面与多分屏统一处理
       if (this.mode === 'live' && this.split > 1) return this.startAll();
       this.pageMessage = '';
       if (!this.desktop) {
@@ -388,6 +485,7 @@ createApp({
     },
     async startAll() {
       if (this.starting) return;
+      if (this.zlmEnabled) return this.zlmStartAll();
       this.pageMessage = '';
       if (!this.desktop) {
         this.pageMessage = '当前不是桌面客户端，请使用智染云 ERP 客户端打开视频监控。';
@@ -437,6 +535,7 @@ createApp({
       this.pendingItems = null;
       this.pendingReplay = false;
       this.starting = false;
+      if (this.zlmEnabled) { this.zlmStopAll(); return; }
       try { this.playerCommand('stopAll'); } catch (error) {}
       for (const slot of this.slots) slot.playing = false;
       this.videoStarted = false;
@@ -451,6 +550,7 @@ createApp({
       if (document.hidden) this.stopPlayback();
     },
     onBeforeUnload() {
+      if (this.zlmEnabled) { this.zlmStopAll(); return; }
       try { this.playerCommand('stopAll'); } catch (error) {}
     },
   },
