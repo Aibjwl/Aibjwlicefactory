@@ -44,8 +44,8 @@
             <div class="cam-org-header">
               <img src="/assets/img/logo.png" class="cam-org-logo" alt="">
               <div style="min-width:0">
-                <div class="cam-org-comp">监控设备分组</div>
-                <div class="cam-org-sub">{{ cameraDevices.length }} 台设备 · {{ cameraGroups.length }} 个分组</div>
+                <div class="cam-org-comp">监控摄像头分组</div>
+                <div class="cam-org-sub">{{ cameraDevices.filter(d => d.DeviceType === 'camera').length }} 个摄像头 · {{ cameraGroups.length }} 个分组</div>
               </div>
             </div>
             <div class="cam-org-tools">

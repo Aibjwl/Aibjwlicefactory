@@ -24,25 +24,20 @@ window.ADMIN_MIXINS['monitor-dev'] = {
     cameraParentOptions() {
       return this.cameraDevices.filter(device => device.DeviceType === 'recorder' && device.Id !== this.cameraDlg.form.Id);
     },
-    // 组织架构式分组树：公司 → 分组（多级）→ 设备（录像机下嵌套通道摄像头）；未分组设备直接挂根下
+    // 组织架构式分组树：公司 → 分组（多级）→ 摄像头。
+    // 分组只管摄像头：录像机不出现在树里（在右侧设备列表中管理），分组计数只统计摄像头；
+    // 通道摄像头按 GroupId 归组（通道检索时继承录像机所在分组），不依赖录像机节点。
     cameraTree() {
       const groups = this.cameraGroups || [];
-      const devices = this.cameraDevices || [];
-      const devicesOf = {}; // 分组直接挂靠（无上级录像机）
+      const cameras = (this.cameraDevices || []).filter((d) => d.DeviceType === 'camera');
+      const devicesOf = {}; // 分组挂靠的摄像头
       for (const g of groups) devicesOf[g.Id] = [];
-      const childOf = {};   // ParentId -> 通道摄像头
       const orphans = [];
-      for (const d of devices) {
-        if (d.ParentId && devices.some((p) => p.Id === d.ParentId)) {
-          (childOf[d.ParentId] = childOf[d.ParentId] || []).push(d);
-        } else if (d.GroupId && devicesOf[d.GroupId]) {
-          devicesOf[d.GroupId].push(d);
-        } else orphans.push(d);
+      for (const d of cameras) {
+        if (d.GroupId && devicesOf[d.GroupId]) devicesOf[d.GroupId].push(d);
+        else orphans.push(d);
       }
-      const deviceNode = (d) => ({
-        id: 'd' + d.Id, label: d.Name, type: 'device', device: d,
-        children: (childOf[d.Id] || []).map(deviceNode),
-      });
+      const deviceNode = (d) => ({ id: 'd' + d.Id, label: d.Name, type: 'device', device: d });
       const groupNodes = {};
       for (const g of groups) {
         groupNodes[g.Id] = { id: 'g' + g.Id, label: g.Name, type: 'group', group: g, count: devicesOf[g.Id].length, children: devicesOf[g.Id].map(deviceNode) };
@@ -54,8 +49,8 @@ window.ADMIN_MIXINS['monitor-dev'] = {
       }
       rootChildren.unshift(...orphans.map(deviceNode));
       return [{
-        id: 'company', label: (this.sysForm.company || '智染云') + ' · 监控设备', type: 'company',
-        count: devices.length, children: rootChildren,
+        id: 'company', label: (this.sysForm.company || '智染云') + ' · 监控摄像头', type: 'company',
+        count: cameras.length, children: rootChildren,
       }];
     },
     selectedGroupName() {
@@ -70,7 +65,7 @@ window.ADMIN_MIXINS['monitor-dev'] = {
       for (const g of groups) {
         nodes[g.Id] = {
           id: 'mg' + g.Id, label: g.Name, type: 'group', group: g,
-          count: (this.cameraDevices || []).filter((d) => d.GroupId === g.Id).length, children: [],
+          count: (this.cameraDevices || []).filter((d) => d.GroupId === g.Id && d.DeviceType === 'camera').length, children: [],
         };
       }
       const roots = [];

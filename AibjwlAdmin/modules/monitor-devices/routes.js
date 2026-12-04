@@ -149,7 +149,7 @@ module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
     try {
       const [groups, counts] = await Promise.all([
         q('SELECT * FROM MonitorGroup ORDER BY Id'),
-        q('SELECT GroupId, COUNT(*) AS n FROM MonitorDevice WHERE GroupId IS NOT NULL GROUP BY GroupId'),
+        q("SELECT GroupId, COUNT(*) AS n FROM MonitorDevice WHERE GroupId IS NOT NULL AND DeviceType = 'camera' GROUP BY GroupId"),
       ]);
       const countMap = {};
       for (const item of counts) countMap[item.GroupId] = Number(item.n) || 0;
