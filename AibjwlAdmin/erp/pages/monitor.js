@@ -1,5 +1,7 @@
 // 智染云 ERP · 业务页面模块：视频监控
 // 由原 erp-app.js 单组件拆分而来（Vue mixin），由 erp-app.js 统一合并；成员名全局唯一。
+// 注：原海康 WebSDK 插件检测/安装接入已移除，预览统一走 ZLM(WebRTC)，
+//     在管理后台「系统信息配置 → 视频流转发」启用后网页直接可用。
 window.ERP_MIXINS = window.ERP_MIXINS || {};
 window.ERP_MIXINS['monitor'] = {
   data() {
@@ -7,7 +9,7 @@ window.ERP_MIXINS['monitor'] = {
       monitorFrameUrl: '',
       monitorFrameLoading: false,
       monitorFrameError: '',
-      monitorPluginMissing: false,
+      monitorPluginMissing: false,  // 保留给既有 UI 绑定（插件接入已移除，恒为 false）
       monitorPluginInstalling: false,
     };
   },
@@ -24,41 +26,12 @@ window.ERP_MIXINS['monitor'] = {
             return;
           }
         }
-      } catch (error) { /* 探测失败按未启用处理，走插件模式 */ }
-      if (!window.winAPI || !window.winAPI.getHikWebSdkBase) {
-        this.monitorFrameError = '视频监控需要桌面客户端（或由管理员启用「视频流转发」后网页直接访问）。';
-        return;
-      }
-      this.monitorFrameLoading = true;
-      this.monitorFrameError = '';
-      try {
-        const plugin = await window.winAPI.getHikPluginStatus();
-        if (!plugin || !plugin.ok || !plugin.installed) {
-          this.monitorPluginMissing = true;
-          throw new Error('尚未安装海康 Web 插件，请点击下方按钮安装。');
-        }
-        this.monitorFrameUrl = '/monitor.html?desktop=1&_t=' + Date.now();
-      } catch (error) {
-        this.monitorFrameError = error.message || '海康视频组件启动失败';
-      } finally {
-        this.monitorFrameLoading = false;
-      }
+      } catch (error) { /* 探测失败按未启用处理 */ }
+      this.monitorFrameError = '视频预览需要启用「视频流转发」：请在管理后台 → 系统信息配置 → 视频流转发（ZLMediaKit）中配置并保存。';
     },
-    async installMonitorPlugin() {
-      if (this.monitorPluginInstalling || !window.winAPI || !window.winAPI.installHikPlugin) return;
-      this.monitorPluginInstalling = true;
-      this.monitorFrameError = '';
-      try {
-        const result = await window.winAPI.installHikPlugin();
-        if (!result || !result.ok) throw new Error(result && result.message || '海康插件安装失败');
-        this.monitorPluginMissing = false;
-        await this.ensureMonitorFrame();
-      } catch (error) {
-        this.monitorPluginMissing = true;
-        this.monitorFrameError = error.message || '海康插件安装失败';
-      } finally {
-        this.monitorPluginInstalling = false;
-      }
+    installMonitorPlugin() {
+      // 海康插件接入已移除，按钮保留仅作提示
+      EP.ElMessage.info('海康插件接入已移除，请在管理后台启用「视频流转发（ZLMediaKit）」后网页直接预览');
     },
   },
 };

@@ -26,12 +26,21 @@ window.ADMIN_MIXINS['syscfg'] = {
     },
     async saveZlmCfg() {
       const f = this.zlmForm;
-      if (f.enabled && !/^https?:\/\/.+/.test(String(f.apiUrl || ''))) return EP.ElMessage.warning('启用转发时需填写 ZLM API 地址（http://IP:8080）');
+      // 自动补协议头：允许直接填 IP:8080
+      if (f.apiUrl && f.apiUrl.trim() && !/^https?:\/\//i.test(f.apiUrl.trim())) f.apiUrl = 'http://' + f.apiUrl.trim().replace(/\/+$/, '');
+      if (f.enabled && !/^https?:\/\/.+/.test(String(f.apiUrl || ''))) {
+        EP.ElMessage.warning('启用转发时需填写 ZLM API 地址，例如 http://192.168.50.20:8080');
+        return;
+      }
       this.zlmSaving = true;
       try {
         const j = await this.api('/api/sysconfig', { method: 'PUT', body: JSON.stringify({ zlm: { enabled: !!f.enabled, apiUrl: f.apiUrl, secret: f.secret } }) });
-        if (j.ok) EP.ElMessage.success('视频流配置已保存，监控页刷新后生效');
-        else EP.ElMessage.error(j.message || '保存失败');
+        if (j.ok) {
+          EP.ElMessage.success('视频流配置已保存，监控页刷新后生效');
+          await this.loadSysCfg(); // 重新加载回显，确认保存内容
+        } else {
+          EP.ElMessage.error(j.message || '保存失败（需要管理员/厂长账号）');
+        }
       } catch (e) { EP.ElMessage.error('无法连接服务器'); }
       this.zlmSaving = false;
     },

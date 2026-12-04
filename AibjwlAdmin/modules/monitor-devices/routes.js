@@ -1,4 +1,6 @@
 // 视频监控设备信息：录像机、IP 摄像头及其分组，不建立视频流连接。
+// 注：原海康 WebSDK 插件接入接口（/api/monitor/devices 凭据清单与 /config 明文密码下发）已移除，
+//     预览统一走 modules/monitor-stream（ZLM 转发，RTSP 凭据不出服务端）。
 const DEVICE_TYPES = new Set(['recorder', 'camera']);
 const BRANDS = new Set(['hikvision', 'dahua', 'tplink', 'uniview', 'huawei', 'generic']);
 const PROTOCOLS = new Set(['rtsp', 'rtsps', 'http', 'https']);
@@ -122,83 +124,7 @@ function publicDevice(row, names = {}) {
   };
 }
 
-module.exports = function registerMonitorDevices(app, { q, adminAuth, auth, getSysCfg, defaultRolePages }) {
-  function clientMonitorAuth(req, res, next) {
-    auth(req, res, async () => {
-      try {
-        const cfg = await getSysCfg();
-        const role = req.user.role;
-        const configured = cfg.rolePages && cfg.rolePages[role];
-        const pages = configured !== undefined ? configured : defaultRolePages[role];
-        if (pages === '*' || (Array.isArray(pages) && pages.includes('monitor'))) return next();
-        res.status(403).json({ ok: false, message: '当前角色无权访问视频监控' });
-      } catch (e) {
-        res.status(500).json({ ok: false, message: e.message });
-      }
-    });
-  }
-
-  app.get('/api/monitor/devices', clientMonitorAuth, async (req, res) => {
-    try {
-      const devices = await q(`SELECT d.*, g.Name AS GroupName
-        FROM MonitorDevice d
-        LEFT JOIN MonitorGroup g ON g.Id = d.GroupId
-        WHERE d.Enabled = 1 AND d.Brand = 'hikvision'
-          AND d.Protocol IN ('http', 'https')
-        ORDER BY g.Id, d.DeviceType ASC, d.Id ASC`);
-      res.set('Cache-Control', 'no-store');
-      res.json({
-        ok: true,
-        data: devices.map((row) => ({
-          Id: row.Id,
-          GroupId: row.GroupId,
-          GroupName: row.GroupName || '未分组',
-          ParentId: row.ParentId,
-          DeviceType: row.DeviceType,
-          Name: row.Name,
-          Location: row.Location,
-          Protocol: row.Protocol,
-          Host: row.Host,
-          Port: row.Port,
-          Channel: row.Channel || '1',
-          StreamType: row.StreamType || 'main',
-          WebSocketPort: row.WebSocketPort,
-          ChannelCount: row.ChannelCount,
-          Note: row.Note,
-          HasCredentials: !!(row.Username && row.Password),
-        })),
-      });
-    } catch (e) {
-      res.status(500).json({ ok: false, message: e.message });
-    }
-  });
-
-  app.get('/api/monitor/devices/:id(\\d+)/config', clientMonitorAuth, async (req, res) => {
-    try {
-      const rows = await q(`SELECT Id, Name, Protocol, Host, Port, Channel, StreamType, Username, Password
-        FROM MonitorDevice
-        WHERE Id = ? AND Enabled = 1 AND Brand = 'hikvision'
-          AND Protocol IN ('http', 'https')`, [req.params.id]);
-      if (!rows.length) return res.status(404).json({ ok: false, message: '监控设备不存在或未启用' });
-      res.set('Cache-Control', 'no-store');
-      res.json({
-        ok: true,
-        data: {
-          Id: rows[0].Id,
-          Name: rows[0].Name,
-          Protocol: rows[0].Protocol,
-          Host: rows[0].Host,
-          Port: rows[0].Port,
-          Channel: rows[0].Channel || '1',
-          StreamType: rows[0].StreamType || 'main',
-          Username: rows[0].Username,
-          Password: rows[0].Password,
-        },
-      });
-    } catch (e) {
-      res.status(500).json({ ok: false, message: e.message });
-    }
-  });
+module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
 
   async function validateRelations(device, currentId) {
     if (device.GroupId != null) {
