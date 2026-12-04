@@ -1,4 +1,3 @@
-在线流已清理: 0 条
-盲删命中代理: 1280
-清理后 add 通道1: code=-1 connection reset by peer
-❌ 清理后仍无法拉流（设备侧问题：重启录像机或检查其 RTSP 并发设置）
+add 测试代理: code=-1 key=undefined msg=play rtsp timeout
+del 第一次: code=0 msg=
+del 第二次(同key已不存在): code=0 msg=

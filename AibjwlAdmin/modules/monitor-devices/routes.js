@@ -124,7 +124,7 @@ function publicDevice(row, names = {}) {
   };
 }
 
-module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
+module.exports = function registerMonitorDevices(app, { q, adminAuth, getZlmCfg }) {
 
   async function validateRelations(device, currentId) {
     if (device.GroupId != null) {
@@ -291,11 +291,29 @@ module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
     }
   });
 
+  // 清理设备在 ZLM 上的拉流代理（删除/停用设备时调用，尽力而为）：
+  // 不清理的话，残留代理会持续连接设备（此前 retry_count=-1 还会无限重试），占用设备 RTSP 并发甚至触发防暴力封禁。
+  async function purgeZlmProxies(deviceIds) {
+    try {
+      const zlm = await getZlmCfg();
+      if (!zlm.apiUrl) return;
+      const keys = [];
+      for (const id of deviceIds) {
+        keys.push('__defaultVhost__/monitor/dev' + id);
+        for (let ch = 1; ch <= 32; ch++) keys.push('__defaultVhost__/monitor/dev' + id + 'c' + ch);
+      }
+      await Promise.all(keys.map((key) =>
+        fetch(zlm.apiUrl + '/index/api/delStreamProxy?secret=' + encodeURIComponent(zlm.secret) + '&key=' + encodeURIComponent(key), { signal: AbortSignal.timeout(6000) }).catch(() => {})
+      ));
+    } catch (e) { /* ZLM 不可达时跳过清理 */ }
+  }
+
   app.delete('/api/admin/monitor-devices/:id(\\d+)', adminAuth, async (req, res) => {
     try {
       await q('UPDATE MonitorDevice SET ParentId = NULL WHERE ParentId = ?', [req.params.id]);
       const result = await q('DELETE FROM MonitorDevice WHERE Id = ?', [req.params.id]);
       if (!result.affectedRows) return res.status(404).json({ ok: false, message: '监控设备不存在' });
+      await purgeZlmProxies([req.params.id]);
       res.json({ ok: true });
     } catch (e) {
       res.status(500).json({ ok: false, message: e.message });
