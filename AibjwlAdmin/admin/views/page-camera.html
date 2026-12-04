@@ -2,6 +2,42 @@
         </template>
         <!-- ---------- 摄像头信息配置 ---------- -->
         <template v-if="page==='camera'">
+          <!-- 视频流转发（ZLMediaKit）：进页先检测连接，未连接就地展开配置 -->
+          <div class="card" style="margin-bottom:12px">
+            <div class="card-h">
+              <h3><el-icon><VideoCamera/></el-icon>视频流转发（ZLMediaKit）</h3>
+              <span class="hint">监控预览统一走 ZLM 网页免插件播放 · 设备码流需 H264</span>
+            </div>
+            <div v-loading="zlmChecking">
+              <div v-if="zlmConnected && !zlmShowForm" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <el-tag type="success" size="small" effect="dark">已连接</el-tag>
+                <span style="font-size:13px">{{ zlmForm.apiUrl }}</span>
+                <span style="font-size:12px;color:#94a3b8">{{ zlmTestResult }}</span>
+                <el-button size="small" text type="primary" @click="zlmShowForm = true">修改配置</el-button>
+                <el-button size="small" text @click="loadZlmStatus">重新检测</el-button>
+              </div>
+              <template v-if="!zlmConnected || zlmShowForm">
+                <el-alert title="尚未连接 ZLM 视频流服务：填写下方信息并保存，连接成功后添加的摄像头即可在监控页网页直接预览（ZLM 自动拉取 RTSP）。"
+                  type="warning" :closable="false" show-icon style="margin-bottom:10px"></el-alert>
+                <el-form label-width="92px" style="max-width:560px">
+                  <el-form-item label="API 地址">
+                    <el-input v-model.trim="zlmForm.apiUrl" placeholder="如 http://192.168.50.20:8080（可直接填 IP:8080）" maxlength="120"></el-input>
+                  </el-form-item>
+                  <el-form-item label="Secret">
+                    <el-input v-model.trim="zlmForm.secret" placeholder="ZLM config.ini [api] secret" maxlength="64" show-password></el-input>
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button type="primary" :loading="zlmSaving" @click="saveZlmCfg">保存并测试连接</el-button>
+                    <el-button v-if="zlmConnected" @click="zlmShowForm = false">取消</el-button>
+                    <span v-if="zlmTestResult" :style="{ color: zlmTestOk ? '#4ade80' : '#f87171', marginLeft: '10px', fontSize: '12px' }">{{ zlmTestResult }}</span>
+                  </el-form-item>
+                </el-form>
+                <div style="font-size:12px;color:#94a3b8;border-top:1px dashed var(--border);padding-top:10px;line-height:1.8">
+                  要求：ZLM 的 config.ini 已开启 <span class="code">allow_cross_domains</span> 且 <span class="code">externIP</span> 为 ZLM 服务器 IP；防火墙放行 8080/TCP、8000/UDP+TCP；设备码流须为 H264。
+                </div>
+              </template>
+            </div>
+          </div>
           <div class="card">
             <div class="card-h">
               <h3><el-icon><VideoCamera/></el-icon>录像机与摄像头</h3>
@@ -11,13 +47,8 @@
                 <el-button size="small" type="success" @click="openMonitorDevice('camera')"><el-icon><Plus/></el-icon>添加摄像头</el-button>
               </div>
             </div>
-            <el-alert title="客户端采用海康 Web 插件版 SDK。登录设备后通过 ISAPI 自动识别 RTSP 端口，不依赖 WebSocket。" type="info"
-              :closable="false" show-icon style="margin-bottom:12px"></el-alert>
-            <el-alert title="已启用视频流转发（系统配置）时：预览走 ZLM 网页免插件播放（设备码流需 H264），此处「测流」可验证设备 RTSP 可达性。"
-              type="success" :closable="false" show-icon style="margin-bottom:12px"></el-alert>
             <div style="font-size:12px;color:#64748b;margin:-4px 0 12px">
-              SDK 参数：IP + HTTP/HTTPS 端口 + 账号密码 + 通道 + 主/子码流
-              <el-link type="primary" href="https://open.hikvision.com/fileserver/resourcedocsonline/Web3.2_%E6%8E%A7%E4%BB%B6%E5%BC%80%E5%8F%91%E5%8C%85%E7%BC%96%E7%A8%8B%E6%8C%87%E5%8D%97_20201102163345.pdf" target="_blank">官方开发指南</el-link>
+              设备参数：RTSP 地址（IP + 端口 + 账号密码）+ 通道 + 主/子码流；「测流」验证设备经 ZLM 拉流是否可达。
             </div>
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
               <span style="color:#64748b">监控分组</span>

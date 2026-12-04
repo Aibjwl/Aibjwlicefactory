@@ -73,7 +73,7 @@ module.exports = function registerMonitorStream(app, ctx) {
 
   async function ensureProxy(row, channel) {
     const zlm = await getZlmCfg();
-    if (!zlm.enabled || !zlm.apiUrl) { const e = new Error('视频流转发未启用，请在管理后台「系统配置」中配置'); e.code = 'ZLM_DISABLED'; throw e; }
+    if (!zlm.apiUrl) { const e = new Error('视频流转发未配置，请在管理后台「摄像头信息」页配置 ZLM 连接'); e.code = 'ZLM_DISABLED'; throw e; }
     const ch = Number(channel) || Number(row.Channel) || 1;
     const streamKey = 'dev' + row.Id + (ch > 1 ? 'c' + ch : '');
     const url = rtspUrlOf(row, ch);
@@ -112,7 +112,7 @@ module.exports = function registerMonitorStream(app, ctx) {
   // 播放模式探测：前端据此切换 ZLM(WebRTC) / 海康插件 双模式
   app.get('/api/monitor/stream-mode', clientMonitorAuth, async (req, res) => {
     const zlm = await getZlmCfg();
-    res.json({ ok: true, data: { enabled: zlm.enabled && !!zlm.apiUrl } });
+    res.json({ ok: true, data: { enabled: !!zlm.apiUrl } }); // 默认启用：配置了 API 地址即开启
   });
 
   // ZLM 模式设备清单：所有已启用且配置了接入地址的设备（不限品牌）
@@ -153,7 +153,7 @@ module.exports = function registerMonitorStream(app, ctx) {
       const streamKey = 'dev' + req.params.id + (ch > 1 ? 'c' + ch : '');
       const zlm = await getZlmCfg();
       proxyHash.delete(streamKey);
-      if (zlm.enabled && zlm.apiUrl) {
+      if (zlm.apiUrl) {
         await zlmApi(zlm, '/index/api/delStreamProxy', { key: STREAM_APP + '/' + streamKey }).catch(() => {});
       }
       res.json({ ok: true });
@@ -212,7 +212,7 @@ module.exports = function registerMonitorStream(app, ctx) {
       const streamKey = 'dev' + req.params.id + (ch > 1 ? 'c' + ch : '');
       const zlm = await getZlmCfg();
       proxyHash.delete(streamKey);
-      if (zlm.enabled && zlm.apiUrl) {
+      if (zlm.apiUrl) {
         await zlmApi(zlm, '/index/api/delStreamProxy', { key: STREAM_APP + '/' + streamKey }).catch(() => {});
       }
       res.json({ ok: true });

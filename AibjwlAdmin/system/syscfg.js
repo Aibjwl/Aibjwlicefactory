@@ -49,8 +49,9 @@ async function getDeviceKey() {
 function setDeviceKeyCache(key) { _deviceKeyCache = key; }
 
 /* ---------------- 视频流转发（ZLMediaKit）配置 ----------------
- * 管理后台「系统配置」维护，存 Config.K = 'ZLM_CONFIG'：
- * { enabled, apiUrl, secret }；功能模块（monitor-stream）通过 ctx.getZlmCfg 读取。
+ * 管理后台「摄像头信息」页维护，存 Config.K = 'ZLM_CONFIG'：{ apiUrl, secret }。
+ * 默认启用：填了 apiUrl 即启用 ZLM 转发（无开关），未配置时监控页提示去配置。
+ * 功能模块（monitor-stream）通过 ctx.getZlmCfg 读取。
  */
 async function getZlmCfg() {
   try {
@@ -58,18 +59,17 @@ async function getZlmCfg() {
     let cfg = {};
     try { cfg = JSON.parse(r[0].V) || {}; } catch (e) {}
     return {
-      enabled: !!cfg.enabled,
       apiUrl: String(cfg.apiUrl || '').trim().replace(/\/+$/, ''),
       secret: String(cfg.secret || ''),
     };
-  } catch (e) { return { enabled: false, apiUrl: '', secret: '' }; }
+  } catch (e) { return { apiUrl: '', secret: '' }; }
 }
 
 async function saveZlmCfg(z) {
   const apiUrl = String(z.apiUrl || '').trim().replace(/\/+$/, '');
-  if (z.enabled && !/^https?:\/\//i.test(apiUrl)) throw new Error('ZLM API 地址必须以 http:// 或 https:// 开头');
+  if (apiUrl && !/^https?:\/\//i.test(apiUrl)) throw new Error('ZLM API 地址必须以 http:// 或 https:// 开头');
   await q('INSERT INTO Config (K, V) VALUES (?, ?) ON DUPLICATE KEY UPDATE V = VALUES(V)',
-    ['ZLM_CONFIG', JSON.stringify({ enabled: !!z.enabled, apiUrl, secret: String(z.secret || '').trim() })]);
+    ['ZLM_CONFIG', JSON.stringify({ apiUrl, secret: String(z.secret || '').trim() })]);
 }
 
 // 写审计日志：GreyFabricLog.BatchId 为 NOT NULL，后台操作统一记 BatchId = 0（非批次操作）

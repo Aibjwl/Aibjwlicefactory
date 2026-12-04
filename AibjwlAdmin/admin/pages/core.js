@@ -20,10 +20,7 @@ window.ADMIN_MIXINS['core'] = {
       ov: { service: {}, sys: {}, db: {} },
       sysForm: { company: '', factory: '', address: '', phone: '' },
       sysSaving: false,
-      zlmForm: { enabled: false, apiUrl: '', secret: '' },
-      zlmSaving: false,
-      zlmTestResult: '',
-      zlmTestOk: false,
+      // 注：本文件为拆分时的副本，admin-app.js 未引用本 mixin；ZLM 配置字段在 admin-app.js 根 data
       autoTimer: null,
       genDlg: { visible: false, saving: false, machineCode: '', forever: true, days: 365, note: '', result: '', resultExp: '', resultVisible: false },
       termDevList: [], termDevLoading: false,

@@ -19,7 +19,62 @@ window.ADMIN_MIXINS['monitor-dev'] = {
     },
   },
   methods: {
-    // 测试拉流：验证设备 RTSP 可达（需已在系统配置启用并填写 ZLM）
+    // 进入监控管理页：先用已保存配置检测 ZLM 连接；未配置/连不上时展开配置表单
+    async loadZlmStatus() {
+      this.zlmChecking = true;
+      this.zlmTestResult = '';
+      try {
+        const j = await this.api('/api/sysconfig');
+        if (j.ok && j.data.zlm && j.data.zlm.apiUrl) {
+          this.zlmForm = { apiUrl: j.data.zlm.apiUrl, secret: j.data.zlm.secret || '' };
+          const c = await this.api('/api/admin/monitor-stream/check', { method: 'POST', body: JSON.stringify({ apiUrl: this.zlmForm.apiUrl, secret: this.zlmForm.secret }) });
+          this.zlmConnected = !!c.ok;
+          this.zlmTestOk = !!c.ok;
+          this.zlmTestResult = c.ok ? ('ZLM ' + ((c.data && c.data.version) || '')) : ('连接失败：' + (c.message || '无法连接'));
+          this.zlmShowForm = !c.ok; // 连不上时自动展开配置表单
+        } else {
+          this.zlmConnected = false;
+          this.zlmTestOk = false;
+          this.zlmForm = { apiUrl: '', secret: '' };
+          this.zlmShowForm = true; // 未配置 → 打开配置
+        }
+      } catch (e) {
+        this.zlmConnected = false;
+        this.zlmShowForm = true;
+      }
+      this.zlmChecking = false;
+    },
+    // 保存 ZLM 配置：先测试连接（用表单值），通过才落库
+    async saveZlmCfg() {
+      const f = this.zlmForm;
+      // 自动补协议头：允许直接填 IP:8080
+      if (f.apiUrl && f.apiUrl.trim() && !/^https?:\/\//i.test(f.apiUrl.trim())) f.apiUrl = 'http://' + f.apiUrl.trim().replace(/\/+$/, '');
+      if (!/^https?:\/\/.+/.test(String(f.apiUrl || ''))) return EP.ElMessage.warning('请填写 ZLM API 地址（如 http://192.168.50.20:8080）');
+      this.zlmSaving = true;
+      this.zlmTestResult = '';
+      try {
+        const c = await this.api('/api/admin/monitor-stream/check', { method: 'POST', body: JSON.stringify({ apiUrl: f.apiUrl, secret: f.secret }) });
+        if (!c.ok) {
+          this.zlmTestOk = false;
+          this.zlmTestResult = '连接失败：' + (c.message || '无法连接');
+          EP.ElMessage.error('连接测试未通过，配置未保存。' + (c.message || ''));
+          this.zlmSaving = false;
+          return;
+        }
+        this.zlmTestOk = true;
+        this.zlmTestResult = 'ZLM ' + ((c.data && c.data.version) || '');
+        const j = await this.api('/api/sysconfig', { method: 'PUT', body: JSON.stringify({ zlm: { apiUrl: f.apiUrl, secret: f.secret } }) });
+        if (j.ok) {
+          this.zlmConnected = true;
+          EP.ElMessage.success('已保存并连接 ZLM，监控页与添加的摄像头即可自动走 ZLM 拉流预览');
+          await this.loadZlmStatus();
+        } else {
+          EP.ElMessage.error(j.message || '保存失败（需要管理员/厂长账号）');
+        }
+      } catch (e) { EP.ElMessage.error('无法连接服务器'); }
+      this.zlmSaving = false;
+    },
+    // 测试拉流：验证设备 RTSP 可达（需已连接 ZLM）
     async testStreamPull(row) {
       if (row.streamTesting) return;
       row.streamTesting = true;

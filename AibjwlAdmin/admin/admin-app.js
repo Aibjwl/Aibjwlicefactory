@@ -34,10 +34,13 @@ const app = createApp({
       ov: { service: {}, sys: {}, db: {} },
       sysForm: { company: '', factory: '', address: '', phone: '' },
       sysSaving: false,
-      zlmForm: { enabled: false, apiUrl: '', secret: '' },
+      zlmForm: { apiUrl: '', secret: '' },
       zlmSaving: false,
       zlmTestResult: '',
       zlmTestOk: false,
+      zlmConnected: false,
+      zlmChecking: false,
+      zlmShowForm: false,
       autoTimer: null,
       genDlg: { visible: false, saving: false, machineCode: '', forever: true, days: 365, note: '', result: '', resultExp: '', resultVisible: false },
       termDevList: [], termDevLoading: false,
@@ -52,7 +55,7 @@ const app = createApp({
   watch: {
     // 切页时按需加载
     page(p) {
-      if (p === 'camera') this.loadMonitorDevices();
+      if (p === 'camera') { this.loadMonitorDevices(); this.loadZlmStatus(); }
       if (p === 'syscfg' && !this.sysForm.company) this.loadSysCfg();
       if (p === 'ddns') this.loadDdnsConfig();
       if (p === 'license') this.loadLicenses();
