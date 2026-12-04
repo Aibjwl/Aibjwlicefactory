@@ -140,6 +140,7 @@ createApp({
         slot.zlmPlaying = true;
       } catch (error) {
         slot.error = error.message || '播放失败';
+        ElMessage.error(slot.error); // 弹出提示，避免错误只显示在视频格子小字里被忽略
         ZY.rtc.stop(videoEl);
       } finally {
         slot.zlmConnecting = false;

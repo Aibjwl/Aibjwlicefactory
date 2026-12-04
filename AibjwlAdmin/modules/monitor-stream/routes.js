@@ -103,15 +103,17 @@ module.exports = function registerMonitorStream(app, ctx) {
     const url = rtspUrlOf(row, ch);
     const key = streamFullKey(streamKey);
     const online = (await zlmMediaList(zlm)).some((m) => m.stream === streamKey);
-    if (!online || proxyHash.get(streamKey) !== url) {
-      if (proxyHash.has(streamKey)) { await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {}); }
+    if (!(online && proxyHash.get(streamKey) === url)) {
+      // 点播语义：总是先删旧代理再重建（设备配置可能已修改；ZLM 对拉流失败的代理会无限重试保留）
+      await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {});
       const r = await zlmApi(zlm, '/index/api/addStreamProxy', {
         vhost: VHOST, app: STREAM_APP, stream: streamKey, url,
         enable_hls: 0, enable_mp4: 0, enable_ts: 0, enable_fmp4: 0, // 回放暂搁置，不落盘
         enable_rtsp: 1, enable_rtmp: 1,
         timeout_sec: 15, rtp_type: 0, retry_count: -1,
       });
-      if (r.code !== 0 && !(r.data && r.data.key && r.data.key === key)) {
+      // already exists 视为成功（并发点播/上一次注册仍在时）
+      if (r.code !== 0 && !/already exists/i.test(String(r.msg || '')) && !(r.data && r.data.key && r.data.key === key)) {
         const msg = String(r.msg || ('code=' + r.code));
         let hint = '请检查设备网络、账号与码流编码（需 H264）';
         if (/401|Unauthorized/i.test(msg)) hint = 'RTSP 账号或密码错误（设备返回 401），请在设备管理里核对摄像头的 RTSP 账号密码';
