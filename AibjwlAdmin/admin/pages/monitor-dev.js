@@ -6,7 +6,7 @@ window.ADMIN_MIXINS['monitor-dev'] = {
     return {
       cameraGroups: [], cameraDevices: [], cameraFilterGroup: null, cameraLoading: false,
       cameraKw: '', // 分组树搜索（过滤树节点，同组织架构）
-      cameraDlg: { visible: false, saving: false, form: {} },
+      cameraDlg: { visible: false, saving: false, form: {}, connectResult: '', connectOk: false },
       cameraGroupDlg: { visible: false, name: '', saving: false },
     };
   },
@@ -208,23 +208,16 @@ window.ADMIN_MIXINS['monitor-dev'] = {
       return (form.Protocol || 'rtsp') + '://' + form.Host + port + path;
     },
     monitorBrandChanged() {
+      // ZLM RTSP 模式：切换设备协议/品牌只纠正旧插件端口，视频路径留空由服务端按品牌自动拼接
       const form = this.cameraDlg.form;
-      if (form.Brand === 'hikvision') {
-        if (!['http', 'https'].includes(form.Protocol)) {
-          form.Protocol = 'http';
-          form.Port = 80;
-        }
-        if (!form.Channel) form.Channel = '1';
-        if (!form.StreamType) form.StreamType = 'main';
-        return;
-      }
       if (form.Protocol === 'http' || form.Protocol === 'https') {
         form.Protocol = 'rtsp';
         form.Port = 554;
       }
-      if (form.DeviceType !== 'camera') return;
-      if (form.Port == null || form.Port === '') form.Port = 554;
-      if (!String(form.StreamPath || '').trim()) this.applyMonitorTemplate();
+      if (form.Port == null || form.Port === '' || form.Port === 80 || form.Port === 443) form.Port = 554;
+      form.StreamPath = '';
+      if (!form.Channel) form.Channel = '1';
+      if (!form.StreamType) form.StreamType = 'main';
     },
     monitorProtocolChanged(protocol) {
       const form = this.cameraDlg.form;
@@ -238,8 +231,8 @@ window.ADMIN_MIXINS['monitor-dev'] = {
         if (!form.ChannelCount) form.ChannelCount = 8;
       } else {
         if (!form.Channel) form.Channel = '1';
-        if (!form.Port) form.Port = 80;
-        if (!String(form.Protocol || '').trim()) form.Protocol = 'http';
+        if (!form.Port || form.Port === 80 || form.Port === 443) form.Port = 554;
+        if (!String(form.Protocol || '').trim()) form.Protocol = 'rtsp';
       }
     },
     applyMonitorTemplate() {
@@ -279,7 +272,59 @@ window.ADMIN_MIXINS['monitor-dev'] = {
             ChannelCount: type === 'recorder' ? 8 : 0, StreamPath: '',
             Username: '', Password: '', Enabled: true, HasPassword: false, Note: '',
           };
+      this.cameraDlg.connectResult = '';
+      this.cameraDlg.connectOk = false;
       this.cameraDlg.visible = true;
+    },
+    // 连接配置：点击已保存设备 → 回填表单
+    selectSavedDevice(row) {
+      this.openMonitorDevice(row.DeviceType, row);
+    },
+    // 连接配置：新建 → 清空表单（保留当前设备类型）
+    newMonitorDevice() {
+      this.openMonitorDevice(this.cameraDlg.form.DeviceType || 'recorder');
+    },
+    // 连接配置：连接 = 保存 + 测流，录像机连接成功后自动检索通道（不关闭面板）
+    async connectMonitorDevice() {
+      const form = this.cameraDlg.form;
+      if (!String(form.Name || '').trim()) return EP.ElMessage.warning('请填写设备名称');
+      if (!String(form.Host || '').trim()) return EP.ElMessage.warning('请填写设备 IP / 域名');
+      // 8000/8443 是海康 SDK 服务端口（客户端连接配置习惯填法），ZLM 取流走 RTSP，自动纠正为 554
+      if ([8000, 8443, 80, 443].includes(Number(form.Port))) {
+        form.Port = 554;
+        if (form.Protocol === 'http' || form.Protocol === 'https') form.Protocol = 'rtsp';
+        EP.ElMessage.info('已自动把端口纠正为 RTSP 端口 554（8000/80/443 是插件登录端口）');
+      }
+      this.cameraDlg.saving = true;
+      this.cameraDlg.connectResult = '正在保存并测试连接…';
+      this.cameraDlg.connectOk = false;
+      try {
+        const j = await this.api(form.Id ? '/api/admin/monitor-devices/' + form.Id : '/api/admin/monitor-devices', {
+          method: form.Id ? 'PUT' : 'POST',
+          body: JSON.stringify(form),
+        });
+        if (!j.ok) throw new Error(j.message || '保存失败');
+        form.Id = j.data.Id; // 回填 Id，避免再次点「连接」重复新增
+        form.HasPassword = j.data.HasPassword;
+        await this.loadMonitorDevices();
+        const t = await this.api('/api/admin/monitor-stream/test/' + form.Id, { method: 'POST' });
+        if (t.ok && t.data && t.data.online) {
+          this.cameraDlg.connectOk = true;
+          const warn = t.data.h265Warning ? '（⚠ ' + t.data.h265Warning + '）' : '';
+          this.cameraDlg.connectResult = '连接成功 · ' + (t.data.codec || '码流在线') + warn;
+        } else if (t.ok) {
+          this.cameraDlg.connectResult = '设备已保存，但码流未出现：请检查设备网络、RTSP 账号密码与端口';
+        } else {
+          this.cameraDlg.connectResult = '连接失败：' + (t.message || '取流失败');
+        }
+        // 录像机：连接成功后自动检索通道并登记摄像头
+        if (form.DeviceType === 'recorder' && this.cameraDlg.connectOk) {
+          EP.ElMessage.info('正在自动检索录像机通道（每通道约 3 秒，请稍候）…');
+          await this.discoverChannels({ Id: form.Id, Name: form.Name, discovering: false });
+          await this.loadMonitorDevices();
+        }
+      } catch (e) { this.cameraDlg.connectResult = '连接失败：' + (e.message || '请求失败'); }
+      this.cameraDlg.saving = false;
     },
     async saveMonitorDevice() {
       const form = this.cameraDlg.form;

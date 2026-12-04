@@ -87,7 +87,7 @@ module.exports = function registerMonitorStream(app, ctx) {
     // ZLM 走的是 RTSP 协议，这些端口一律换成 RTSP 默认 554；用户明确填了 RTSP 端口才保留。
     const proto = String(row.Protocol || '').toLowerCase();
     let port = Number(row.Port) || 554;
-    if (proto === 'http' || proto === 'https' || port === 80 || port === 443) port = 554;
+    if (proto === 'http' || proto === 'https' || [80, 443, 8000, 8443].includes(port)) port = 554;
     return (proto === 'rtsps' ? 'rtsps' : 'rtsp') + '://' + auth + row.Host + ':' + port + path;
   }
 
