@@ -110,11 +110,15 @@ module.exports = function registerMonitorStream(app, ctx) {
         vhost: VHOST, app: STREAM_APP, stream: streamKey, url,
         enable_hls: 0, enable_mp4: 0, enable_ts: 0, enable_fmp4: 0, // 回放暂搁置，不落盘
         enable_rtsp: 1, enable_rtmp: 1,
-        timeout_sec: 15, rtp_type: 0, retry_count: -1,
+        timeout_sec: 15, rtp_type: 0,
+        // 有限重试：无限重试（-1）会在设备/凭据异常时反复轰击设备，触发海康防暴力破解封禁 RTSP
+        retry_count: 3,
       });
       // already exists 视为成功（并发点播/上一次注册仍在时）
       if (r.code !== 0 && !/already exists/i.test(String(r.msg || '')) && !(r.data && r.data.key && r.data.key === key)) {
         const msg = String(r.msg || ('code=' + r.code));
+        // 拉流失败立即删代理：不让残留代理在后台反复重试（401/断连会触发设备封禁）
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {});
         let hint = '请检查设备网络、账号与码流编码（需 H264）';
         if (/401|Unauthorized/i.test(msg)) hint = 'RTSP 账号或密码错误（设备返回 401），请在设备管理里核对摄像头的 RTSP 账号密码';
         else if (/refused|end of file|timeout|unreachable/i.test(msg)) hint = '设备 RTSP 连不上，请检查 IP、554 端口与设备 RTSP 服务是否开启';
