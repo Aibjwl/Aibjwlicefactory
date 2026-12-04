@@ -16,13 +16,20 @@ module.exports = function registerMonitorStream(app, ctx) {
   const VHOST = '__defaultVhost__';          // ZLM 默认虚拟主机：addStreamProxy 必填，delStreamProxy 的 key 也要带
   const streamFullKey = (streamKey) => VHOST + '/' + STREAM_APP + '/' + streamKey;
 
-  // 与 monitor-devices 同款角色检查：具有监控页面权限的登录用户
+  // 与 monitor-devices 同款角色检查：读系统配置的 rolePages，支持 '*' 通配（管理员/厂长）
   function clientMonitorAuth(req, res, next) {
-    return ctx.auth((req, res, () => {
-      const rolePages = (req.user && req.user.RolePages) || ctx.defaultRolePages[req.user.Role] || [];
-      if (!rolePages.includes('monitor')) return res.status(403).json({ ok: false, message: '无监控查看权限' });
-      next();
-    })(req, res, next));
+    return ctx.auth(req, res, async () => {
+      try {
+        const cfg = await ctx.getSysCfg();
+        const role = req.user.role || req.user.Role;
+        const configured = cfg.rolePages && cfg.rolePages[role];
+        const pages = configured !== undefined ? configured : (ctx.defaultRolePages[role] || []);
+        if (pages === '*' || (Array.isArray(pages) && pages.includes('monitor'))) return next();
+        return res.status(403).json({ ok: false, message: '当前角色无权访问视频监控' });
+      } catch (e) {
+        return res.status(500).json({ ok: false, message: e.message });
+      }
+    });
   }
 
   /* ---------------- ZLM API 客户端 ---------------- */
