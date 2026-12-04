@@ -69,8 +69,17 @@ createApp({
       const list = kw
         ? this.cameras.filter((camera) => [camera.Name, camera.Location, camera.GroupName].join(' ').toLowerCase().includes(kw))
         : this.cameras;
+      // 组内排序：录像机在前，其通道摄像头紧随其后（缩进展示父子层级）
+      const ordered = [];
+      for (const c of list) {
+        if (!c.ParentId || !list.some((p) => p.Id === c.ParentId)) ordered.push(c);
+      }
+      for (const c of ordered.slice()) {
+        for (const k of list) if (k.ParentId === c.Id) ordered.splice(ordered.indexOf(c) + 1, 0, k);
+      }
+      for (const c of list) if (!ordered.includes(c)) ordered.push(c); // 兜底：父设备不在列表的子设备
       const groups = new Map();
-      for (const camera of list) {
+      for (const camera of ordered) {
         const name = camera.GroupName || '未分组';
         if (!groups.has(name)) groups.set(name, []);
         groups.get(name).push(camera);

@@ -122,10 +122,13 @@
                   <div v-if="row.streamResult" class="stream-test-result" :class="{ fail: row.streamTestFail }">{{ row.streamResult }}</div>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="150" fixed="right">
+              <el-table-column label="操作" width="200" fixed="right">
                 <template #default="{row}">
                   <el-button size="small" type="primary" link @click="openMonitorDevice(row.DeviceType, row)">编辑</el-button>
                   <el-button size="small" type="warning" link :loading="row.streamTesting" @click="testStreamPull(row)">测流</el-button>
+                  <el-tooltip v-if="row.DeviceType === 'recorder'" content="逐通道试拉 RTSP，在线通道自动登记为摄像头" placement="top">
+                    <el-button size="small" type="success" link :loading="row.discovering" @click="discoverChannels(row)">检索通道</el-button>
+                  </el-tooltip>
                   <el-popconfirm title="删除该设备信息？" @confirm="deleteMonitorDevice(row.Id)">
                     <template #reference><el-button size="small" type="danger" link>删除</el-button></template>
                   </el-popconfirm>

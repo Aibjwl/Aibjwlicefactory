@@ -24,17 +24,25 @@ window.ADMIN_MIXINS['monitor-dev'] = {
     cameraParentOptions() {
       return this.cameraDevices.filter(device => device.DeviceType === 'recorder' && device.Id !== this.cameraDlg.form.Id);
     },
-    // 组织架构式分组树：公司 → 分组（多级）→ 设备；未分组设备直接挂根下
+    // 组织架构式分组树：公司 → 分组（多级）→ 设备（录像机下嵌套通道摄像头）；未分组设备直接挂根下
     cameraTree() {
       const groups = this.cameraGroups || [];
-      const devicesOf = {};
+      const devices = this.cameraDevices || [];
+      const devicesOf = {}; // 分组直接挂靠（无上级录像机）
       for (const g of groups) devicesOf[g.Id] = [];
+      const childOf = {};   // ParentId -> 通道摄像头
       const orphans = [];
-      for (const d of this.cameraDevices || []) {
-        if (d.GroupId && devicesOf[d.GroupId]) devicesOf[d.GroupId].push(d);
-        else orphans.push(d);
+      for (const d of devices) {
+        if (d.ParentId && devices.some((p) => p.Id === d.ParentId)) {
+          (childOf[d.ParentId] = childOf[d.ParentId] || []).push(d);
+        } else if (d.GroupId && devicesOf[d.GroupId]) {
+          devicesOf[d.GroupId].push(d);
+        } else orphans.push(d);
       }
-      const deviceNode = (d) => ({ id: 'd' + d.Id, label: d.Name, type: 'device', device: d });
+      const deviceNode = (d) => ({
+        id: 'd' + d.Id, label: d.Name, type: 'device', device: d,
+        children: (childOf[d.Id] || []).map(deviceNode),
+      });
       const groupNodes = {};
       for (const g of groups) {
         groupNodes[g.Id] = { id: 'g' + g.Id, label: g.Name, type: 'group', group: g, count: devicesOf[g.Id].length, children: devicesOf[g.Id].map(deviceNode) };
@@ -47,7 +55,7 @@ window.ADMIN_MIXINS['monitor-dev'] = {
       rootChildren.unshift(...orphans.map(deviceNode));
       return [{
         id: 'company', label: (this.sysForm.company || '智染云') + ' · 监控设备', type: 'company',
-        count: (this.cameraDevices || []).length, children: rootChildren,
+        count: devices.length, children: rootChildren,
       }];
     },
     selectedGroupName() {
@@ -128,6 +136,24 @@ window.ADMIN_MIXINS['monitor-dev'] = {
         }
       } catch (e) { EP.ElMessage.error('无法连接服务器'); }
       this.zlmSaving = false;
+    },
+    // 通道检索：ZLM 逐通道试拉录像机 RTSP，在线通道自动登记为摄像头子设备
+    async discoverChannels(row) {
+      if (row.discovering) return;
+      row.discovering = true;
+      try {
+        const j = await this.api('/api/admin/monitor-stream/discover/' + row.Id, { method: 'POST' });
+        if (!j.ok) throw new Error(j.message || '通道检索失败');
+        const d = j.data;
+        const h265 = (d.channels || []).filter((c) => /H265/i.test(c.codec || ''));
+        await this.loadMonitorDevices();
+        let msg = '检索完成：探测 ' + d.probed + ' 个通道，在线 ' + (d.channels || []).length + ' 个，新增摄像头 ' + d.added + ' 台（已挂到「' + (row.Name) + '」分组）';
+        if (h265.length) msg += '；⚠ 通道 ' + h265.map((c) => c.channel).join(',') + ' 为 H265 码流，WebRTC 无法播放，请改为 H264';
+        (d.channels || []).length || d.added ? EP.ElMessage({ type: h265.length ? 'warning' : 'success', message: msg, duration: 6000 }) : EP.ElMessage.info('未发现在线通道，请确认录像机已连接摄像头且网络可达');
+      } catch (e) {
+        EP.ElMessage.error(e.message || '通道检索失败');
+      }
+      row.discovering = false;
     },
     // 测试拉流：验证设备 RTSP 可达（需已连接 ZLM）
     async testStreamPull(row) {
@@ -253,8 +279,8 @@ window.ADMIN_MIXINS['monitor-dev'] = {
         ? Object.assign({}, row, { Password: '' })
         : {
             Id: null, GroupId: this.cameraFilterGroup, ParentId: null, DeviceType: type || 'camera',
-            Brand: 'hikvision', Name: '', Location: '', Protocol: 'http',
-            Host: '', Port: 80, Channel: '1', StreamType: 'main',
+            Brand: 'hikvision', Name: '', Location: '', Protocol: 'rtsp',
+            Host: '', Port: 554, Channel: '1', StreamType: 'main',
             ChannelCount: type === 'recorder' ? 8 : 0, StreamPath: '',
             Username: '', Password: '', Enabled: true, HasPassword: false, Note: '',
           };
@@ -274,6 +300,11 @@ window.ADMIN_MIXINS['monitor-dev'] = {
         EP.ElMessage.success(form.Id ? '设备信息已更新' : '设备信息已添加');
         this.cameraDlg.visible = false;
         await this.loadMonitorDevices();
+        // 录像机：保存后自动检索通道（在线通道自动登记为摄像头并挂到自动生成的分组）
+        if (form.DeviceType === 'recorder') {
+          EP.ElMessage.info('正在自动检索录像机通道（每通道约 3 秒，请稍候）…');
+          await this.discoverChannels({ Id: j.data.Id, Name: j.data.Name, discovering: false });
+        }
       } catch (e) { EP.ElMessage.error(e.message || '保存失败'); }
       this.cameraDlg.saving = false;
     },

@@ -130,13 +130,14 @@ module.exports = function registerMonitorStream(app, ctx) {
   function deviceToPublic(row) { // 不含账号密码
     return {
       Id: row.Id, Name: row.Name, DeviceType: row.DeviceType, Brand: row.Brand,
-      GroupId: row.GroupId, GroupName: row.GroupName || '', Location: row.Location || '',
+      GroupId: row.GroupId, GroupName: row.GroupName || '', ParentId: row.ParentId || null,
+      Location: row.Location || '',
       ChannelCount: row.ChannelCount || 0, Channel: row.Channel || 1,
       StreamType: row.StreamType || 'main', Enabled: !!row.Enabled,
     };
   }
 
-  const deviceCols = 'Id, Name, DeviceType, Brand, GroupId, Host, Port, Username, Password, ChannelCount, Channel, StreamType, StreamPath, Enabled';
+  const deviceCols = 'Id, Name, DeviceType, Brand, GroupId, ParentId, Host, Port, Username, Password, ChannelCount, Channel, StreamType, StreamPath, Enabled';
 
   /* ---------------- 前端接口 ---------------- */
   // 播放模式探测：前端据此切换 ZLM(WebRTC) / 海康插件 双模式
@@ -188,6 +189,63 @@ module.exports = function registerMonitorStream(app, ctx) {
       }
       res.json({ ok: true });
     } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
+  });
+
+  /* ---------------- 管理端：录像机通道检索 ---------------- */
+  // 用 ZLM 对录像机逐通道试拉 RTSP（rtspUrlOf 按品牌拼路径），在线的通道自动登记为摄像头子设备：
+  // ParentId=录像机、凭据继承、端口 554、挂到录像机所在分组。已存在的 ParentId+Channel 跳过。
+  app.post('/api/admin/monitor-stream/discover/:id(\\d+)', adminAuth, async (req, res) => {
+    try {
+      const rows = await q('SELECT ' + deviceCols + ' FROM MonitorDevice WHERE Id = ?', [req.params.id]);
+      if (!rows.length) return res.status(404).json({ ok: false, message: '设备不存在' });
+      const dvr = rows[0];
+      if (dvr.DeviceType !== 'recorder') return res.status(400).json({ ok: false, message: '仅录像机支持通道检索' });
+      const zlm = await getZlmCfg();
+      if (!zlm.apiUrl) return res.status(400).json({ ok: false, message: '请先在「视频流转发」中连接 ZLM' });
+      const total = Math.min(Number(dvr.ChannelCount) || 8, 32); // 上限 32，防异常配置拖死接口
+      const found = [];
+      for (let ch = 1; ch <= total; ch++) {
+        const url = rtspUrlOf(dvr, ch);
+        const streamKey = 'probe' + dvr.Id + 'c' + ch;
+        const key = streamFullKey(streamKey);
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {});
+        let added = null;
+        try {
+          added = await zlmApi(zlm, '/index/api/addStreamProxy', {
+            vhost: VHOST, app: STREAM_APP, stream: streamKey, url,
+            enable_hls: 0, enable_mp4: 0, enable_ts: 0, enable_fmp4: 0,
+            enable_rtsp: 1, enable_rtmp: 1, timeout_sec: 8, rtp_type: 0, retry_count: 0,
+          });
+        } catch (e) { /* 网络级失败按通道不可用 */ }
+        if (added && (added.code === 0 || /already exists/i.test(String(added.msg || '')))) {
+          await new Promise((r) => setTimeout(r, 3000)); // 等码流到达
+          const item = (await zlmMediaList(zlm)).find((m) => m.stream === streamKey);
+          if (item) {
+            const vTrack = (item.tracks || []).find((t) => /H264|H265|VP8|VP9|AV1/i.test(t.codec_id_name || ''));
+            found.push({ channel: ch, codec: vTrack ? vTrack.codec_id_name : null });
+          }
+        }
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {});
+      }
+      // 在线通道登记为摄像头子设备（凭据继承录像机）
+      let addedCount = 0;
+      for (const f of found) {
+        const exist = await q('SELECT Id FROM MonitorDevice WHERE ParentId = ? AND Channel = ?', [dvr.Id, String(f.channel)]);
+        if (exist.length) continue;
+        await q(`INSERT INTO MonitorDevice
+          (GroupId,ParentId,DeviceType,Brand,Name,Location,Protocol,Host,Port,Channel,StreamType,Username,Password,Enabled,Note)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
+          dvr.GroupId, dvr.Id, 'camera', dvr.Brand, dvr.Name + '·通道' + f.channel, dvr.Location,
+          'rtsp', dvr.Host, 554, String(f.channel), 'main', dvr.Username, dvr.Password, 1,
+          '通道检索自动添加',
+        ]);
+        addedCount++;
+      }
+      res.json({ ok: true, data: { channels: found, added: addedCount, probed: total } });
+    } catch (e) {
+      const status = e.statusCode || (e.code === 'ZLM_DISABLED' || e.code === 'ZLM_UNREACHABLE' ? 502 : 500);
+      res.status(status).json({ ok: false, message: e.message });
+    }
   });
 
   /* ---------------- 管理端：保存前测试连接 ---------------- */

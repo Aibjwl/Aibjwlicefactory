@@ -237,6 +237,17 @@ module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
     }
   });
 
+  // 添加录像机时自动生成同名分组（重名自动加后缀），录像机挂到该分组下
+  async function ensureRecorderGroup(device, deviceId) {
+    if (device.DeviceType !== 'recorder' || device.GroupId) return null;
+    let name = device.Name;
+    if ((await q('SELECT Id FROM MonitorGroup WHERE Name = ?', [name])).length) name = name + ' 录像机';
+    if ((await q('SELECT Id FROM MonitorGroup WHERE Name = ?', [name])).length) name = name + ' ' + deviceId;
+    const ins = await q('INSERT INTO MonitorGroup (ParentId, Name) VALUES (NULL, ?)', [name]);
+    await q('UPDATE MonitorDevice SET GroupId = ? WHERE Id = ?', [ins.insertId, deviceId]);
+    return ins.insertId;
+  }
+
   app.post('/api/admin/monitor-devices', adminAuth, async (req, res) => {
     try {
       const device = normalizeInput(req.body || {});
@@ -249,8 +260,9 @@ module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
         device.Protocol, device.Host, device.Port, device.Channel, device.StreamType, device.WebSocketPort, device.ChannelCount, device.StreamPath,
         device.Username, device.Password, device.Enabled, device.Note,
       ]);
+      const groupId = await ensureRecorderGroup(device, result.insertId);
       const rows = await q('SELECT * FROM MonitorDevice WHERE Id = ?', [result.insertId]);
-      res.json({ ok: true, data: publicDevice(rows[0]) });
+      res.json({ ok: true, data: publicDevice(rows[0]), autoGroupId: groupId });
     } catch (e) {
       res.status(e.statusCode || 500).json({ ok: false, message: e.message });
     }

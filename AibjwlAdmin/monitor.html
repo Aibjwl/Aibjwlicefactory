@@ -50,9 +50,9 @@
                   <rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/>
                 </svg>
               </span>
-              <span class="camera-copy">
-                <span class="camera-name">{{ camera.Name }}</span>
-                <span class="camera-meta">{{ camera.Location || '未填写位置' }} · {{ channelText(camera) }}</span>
+              <span class="camera-copy" :style="camera.ParentId ? 'padding-left:14px' : ''">
+                <span class="camera-name">{{ camera.ParentId ? '└ ' : '' }}{{ camera.Name }}</span>
+                <span class="camera-meta">{{ camera.ParentId ? '通道 ' + camera.Channel : (camera.Location || '未填写位置') }} · {{ channelText(camera) }}</span>
               </span>
             </button>
           </section>
