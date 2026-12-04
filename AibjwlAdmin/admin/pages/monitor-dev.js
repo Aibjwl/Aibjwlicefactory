@@ -85,7 +85,7 @@ window.ADMIN_MIXINS['monitor-dev'] = {
           const c = await this.api('/api/admin/monitor-stream/check', { method: 'POST', body: JSON.stringify({ apiUrl: this.zlmForm.apiUrl, secret: this.zlmForm.secret }) });
           this.zlmConnected = !!c.ok;
           this.zlmTestOk = !!c.ok;
-          this.zlmTestResult = c.ok ? ('ZLM ' + ((c.data && c.data.version) || '')) : ('连接失败：' + (c.message || '无法连接'));
+          this.zlmTestResult = c.ok ? ('连接成功 · 构建于 ' + ((c.data && c.data.version) || '未知')) : ('连接失败：' + (c.message || '无法连接'));
           this.zlmShowForm = !c.ok; // 连不上时自动展开配置表单
         } else {
           this.zlmConnected = false;
@@ -117,7 +117,7 @@ window.ADMIN_MIXINS['monitor-dev'] = {
           return;
         }
         this.zlmTestOk = true;
-        this.zlmTestResult = 'ZLM ' + ((c.data && c.data.version) || '');
+        this.zlmTestResult = '构建于 ' + ((c.data && c.data.version) || '未知');
         const j = await this.api('/api/sysconfig', { method: 'PUT', body: JSON.stringify({ zlm: { apiUrl: f.apiUrl, secret: f.secret } }) });
         if (j.ok) {
           this.zlmConnected = true;

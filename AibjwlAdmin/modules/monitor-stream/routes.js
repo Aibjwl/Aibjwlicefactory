@@ -8,6 +8,7 @@
 // 配置：管理后台「系统配置 → 视频流转发」维护，存 Config.K='ZLM_CONFIG'（见 system/syscfg.js）。
 // 回退：未启用 ZLM 时 monitor 端走原海康 WebSDK 插件模式，本模块接口自动返回未启用状态。
 // 注意：RTSP 账号密码只在本模块使用，绝不下发浏览器；WebRTC 信令接口不带 secret。
+const { normalizeZlmApiUrl } = require('../../system/syscfg');
 module.exports = function registerMonitorStream(app, ctx) {
   const { q, getZlmCfg, adminAuth } = ctx;
 
@@ -32,9 +33,20 @@ module.exports = function registerMonitorStream(app, ctx) {
     const timer = setTimeout(() => ctl.abort(), 10000);
     try {
       const r = await fetch(url, { signal: ctl.signal });
-      return await r.json();
+      if (!r.ok) {
+        const err = new Error('ZLM 返回 HTTP ' + r.status + '（API 地址是否多填了 /index/api 等接口路径？正确格式 http://服务器IP:8080）');
+        err.code = 'ZLM_BAD_RESPONSE';
+        throw err;
+      }
+      return await r.json().catch(() => {
+        const err = new Error('ZLM 响应不是 JSON（API 地址可能包含了接口路径，应只填 http://服务器IP:8080）');
+        err.code = 'ZLM_BAD_RESPONSE';
+        throw err;
+      });
     } catch (e) {
-      const err = new Error('无法连接视频流服务（' + zlm.apiUrl + '），请在管理后台检查 ZLM 配置');
+      if (e.code === 'ZLM_BAD_RESPONSE') throw e;
+      const reason = e.cause ? (e.cause.code || e.cause.message) : e.message;
+      const err = new Error('无法连接视频流服务（' + zlm.apiUrl + '）：' + reason + '；请检查 ZLM 是否启动、IP/端口与防火墙');
       err.code = 'ZLM_UNREACHABLE';
       throw err;
     } finally { clearTimeout(timer); }
@@ -163,16 +175,19 @@ module.exports = function registerMonitorStream(app, ctx) {
   /* ---------------- 管理端：保存前测试连接 ---------------- */
   // 用传入的 apiUrl+secret 调 ZLM /index/api/version 验证连通性与密钥（不需要先保存配置）
   app.post('/api/admin/monitor-stream/check', adminAuth, async (req, res) => {
-    const apiUrl = String((req.body && req.body.apiUrl) || '').trim().replace(/\/+$/, '');
+    let apiUrl;
+    try { apiUrl = normalizeZlmApiUrl(req.body && req.body.apiUrl); } catch (e) {
+      return res.status(400).json({ ok: false, message: e.message });
+    }
     const secret = String((req.body && req.body.secret) || '');
-    if (!/^https?:\/\//i.test(apiUrl)) return res.status(400).json({ ok: false, message: 'API 地址必须以 http:// 或 https:// 开头' });
     try {
       const r = await zlmApi({ apiUrl, secret }, '/index/api/version');
       if (r.code !== 0) {
         return res.json({ ok: false, message: 'ZLM 已连通但鉴权失败（' + (r.msg || ('code=' + r.code)) + '），请检查 secret' });
       }
       const v = r.data || {};
-      res.json({ ok: true, data: { version: v.tagVersion || v.buildInCXX || '未知版本' } });
+      const version = v.tagVersion || v.buildInCXX || (v.buildTime ? String(v.buildTime).slice(0, 10) : '') || v.commitHash || '未知版本';
+      res.json({ ok: true, data: { version, commitHash: v.commitHash || '' } });
     } catch (e) {
       res.json({ ok: false, message: e.message });
     }

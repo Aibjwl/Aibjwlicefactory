@@ -53,21 +53,29 @@ function setDeviceKeyCache(key) { _deviceKeyCache = key; }
  * 默认启用：填了 apiUrl 即启用 ZLM 转发（无开关），未配置时监控页提示去配置。
  * 功能模块（monitor-stream）通过 ctx.getZlmCfg 读取。
  */
+// ZLM API 根地址规范化：只保留 http(s)://host:port；
+// 容错用户把 /index/api、/index/api/webrtc 等接口路径一起填进来的情况（服务端会自动拼接接口路径）。
+function normalizeZlmApiUrl(raw) {
+  let url = String(raw || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
+  url = url.replace(/\/index\/api(\/.*)?$/i, '').replace(/\/+$/, '');
+  if (!/^https?:\/\/[^/]+$/i.test(url)) throw new Error('ZLM API 地址格式不正确，应只填 http://服务器IP:8080');
+  return url;
+}
+
 async function getZlmCfg() {
   try {
     const r = await q("SELECT V FROM Config WHERE K = 'ZLM_CONFIG'");
     let cfg = {};
     try { cfg = JSON.parse(r[0].V) || {}; } catch (e) {}
-    return {
-      apiUrl: String(cfg.apiUrl || '').trim().replace(/\/+$/, ''),
-      secret: String(cfg.secret || ''),
-    };
+    let apiUrl = String(cfg.apiUrl || '').trim();
+    if (apiUrl) { try { apiUrl = normalizeZlmApiUrl(apiUrl); } catch (e) {} }
+    return { apiUrl, secret: String(cfg.secret || '') };
   } catch (e) { return { apiUrl: '', secret: '' }; }
 }
 
 async function saveZlmCfg(z) {
-  const apiUrl = String(z.apiUrl || '').trim().replace(/\/+$/, '');
-  if (apiUrl && !/^https?:\/\//i.test(apiUrl)) throw new Error('ZLM API 地址必须以 http:// 或 https:// 开头');
+  const apiUrl = z.apiUrl && String(z.apiUrl).trim() ? normalizeZlmApiUrl(z.apiUrl) : '';
   await q('INSERT INTO Config (K, V) VALUES (?, ?) ON DUPLICATE KEY UPDATE V = VALUES(V)',
     ['ZLM_CONFIG', JSON.stringify({ apiUrl, secret: String(z.secret || '').trim() })]);
 }
@@ -89,4 +97,4 @@ async function logAction(action, detail, operator) {
   } catch (e) {}
 })();
 
-module.exports = { getSysCfg, getDeviceKey, setDeviceKeyCache, logAction, getZlmCfg, saveZlmCfg };
+module.exports = { getSysCfg, getDeviceKey, setDeviceKeyCache, logAction, getZlmCfg, saveZlmCfg, normalizeZlmApiUrl };
