@@ -160,6 +160,24 @@ module.exports = function registerMonitorStream(app, ctx) {
     } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
   });
 
+  /* ---------------- 管理端：保存前测试连接 ---------------- */
+  // 用传入的 apiUrl+secret 调 ZLM /index/api/version 验证连通性与密钥（不需要先保存配置）
+  app.post('/api/admin/monitor-stream/check', adminAuth, async (req, res) => {
+    const apiUrl = String((req.body && req.body.apiUrl) || '').trim().replace(/\/+$/, '');
+    const secret = String((req.body && req.body.secret) || '');
+    if (!/^https?:\/\//i.test(apiUrl)) return res.status(400).json({ ok: false, message: 'API 地址必须以 http:// 或 https:// 开头' });
+    try {
+      const r = await zlmApi({ apiUrl, secret }, '/index/api/version');
+      if (r.code !== 0) {
+        return res.json({ ok: false, message: 'ZLM 已连通但鉴权失败（' + (r.msg || ('code=' + r.code)) + '），请检查 secret' });
+      }
+      const v = r.data || {};
+      res.json({ ok: true, data: { version: v.tagVersion || v.buildInCXX || '未知版本' } });
+    } catch (e) {
+      res.json({ ok: false, message: e.message });
+    }
+  });
+
   /* ---------------- 管理端：测试拉流 ---------------- */
   // 验证设备 RTSP 可达（拉流成功 + 码流出现即通过）
   app.post('/api/admin/monitor-stream/test/:id(\\d+)', adminAuth, async (req, res) => {

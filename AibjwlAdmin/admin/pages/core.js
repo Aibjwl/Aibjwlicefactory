@@ -22,6 +22,8 @@ window.ADMIN_MIXINS['core'] = {
       sysSaving: false,
       zlmForm: { enabled: false, apiUrl: '', secret: '' },
       zlmSaving: false,
+      zlmTestResult: '',
+      zlmTestOk: false,
       autoTimer: null,
       genDlg: { visible: false, saving: false, machineCode: '', forever: true, days: 365, note: '', result: '', resultExp: '', resultVisible: false },
       termDevList: [], termDevLoading: false,
