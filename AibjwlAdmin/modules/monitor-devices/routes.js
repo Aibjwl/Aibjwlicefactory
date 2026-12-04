@@ -159,17 +159,33 @@ module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
     }
   });
 
+  // 分组树防循环：沿 ParentId 向上走不能回到自己
+  async function validateGroupParent(parentId, selfId) {
+    if (parentId == null) return;
+    const visited = new Set();
+    let cur = parentId;
+    while (cur != null) {
+      if (selfId != null && (cur === selfId || visited.has(cur))) throw httpError('上级分组不能选择自己或自己的下级分组', 400);
+      visited.add(cur);
+      const rows = await q('SELECT Id, ParentId FROM MonitorGroup WHERE Id = ?', [cur]);
+      if (!rows.length) throw httpError('上级分组不存在', 404);
+      cur = rows[0].ParentId;
+    }
+  }
+
   app.post('/api/admin/monitor-groups', adminAuth, async (req, res) => {
     try {
       const name = text(req.body && req.body.Name, 60);
       if (!name) return res.status(400).json({ ok: false, message: '分组名称不能为空' });
-      const result = await q('INSERT INTO MonitorGroup (Name, Note) VALUES (?, ?)',
-        [name, text(req.body && req.body.Note, 200)]);
+      const parentId = nullableId(req.body && req.body.ParentId, null);
+      await validateGroupParent(parentId, null);
+      const result = await q('INSERT INTO MonitorGroup (ParentId, Name, Note) VALUES (?, ?, ?)',
+        [parentId, name, text(req.body && req.body.Note, 200)]);
       const rows = await q('SELECT * FROM MonitorGroup WHERE Id = ?', [result.insertId]);
       res.json({ ok: true, data: Object.assign({}, rows[0], { DeviceCount: 0 }) });
     } catch (e) {
       if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ ok: false, message: '分组名称已存在' });
-      res.status(500).json({ ok: false, message: e.message });
+      res.status(e.statusCode || 500).json({ ok: false, message: e.message });
     }
   });
 
@@ -177,20 +193,26 @@ module.exports = function registerMonitorDevices(app, { q, adminAuth }) {
     try {
       const name = text(req.body && req.body.Name, 60);
       if (!name) return res.status(400).json({ ok: false, message: '分组名称不能为空' });
-      const result = await q('UPDATE MonitorGroup SET Name = ?, Note = ? WHERE Id = ?',
-        [name, text(req.body && req.body.Note, 200), req.params.id]);
-      if (!result.affectedRows) return res.status(404).json({ ok: false, message: '分组不存在' });
+      const current = (await q('SELECT * FROM MonitorGroup WHERE Id = ?', [req.params.id]))[0];
+      if (!current) return res.status(404).json({ ok: false, message: '分组不存在' });
+      const parentId = req.body && req.body.ParentId !== undefined
+        ? nullableId(req.body.ParentId, current.ParentId)
+        : current.ParentId;
+      await validateGroupParent(parentId, current.Id);
+      await q('UPDATE MonitorGroup SET ParentId = ?, Name = ?, Note = ? WHERE Id = ?',
+        [parentId, name, text(req.body && req.body.Note, current.Note || 200), req.params.id]);
       const rows = await q('SELECT * FROM MonitorGroup WHERE Id = ?', [req.params.id]);
       res.json({ ok: true, data: rows[0] });
     } catch (e) {
       if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ ok: false, message: '分组名称已存在' });
-      res.status(500).json({ ok: false, message: e.message });
+      res.status(e.statusCode || 500).json({ ok: false, message: e.message });
     }
   });
 
   app.delete('/api/admin/monitor-groups/:id(\\d+)', adminAuth, async (req, res) => {
     try {
       await q('UPDATE MonitorDevice SET GroupId = NULL WHERE GroupId = ?', [req.params.id]);
+      await q('UPDATE MonitorGroup SET ParentId = NULL WHERE ParentId = ?', [req.params.id]); // 子分组提升为顶级
       const result = await q('DELETE FROM MonitorGroup WHERE Id = ?', [req.params.id]);
       if (!result.affectedRows) return res.status(404).json({ ok: false, message: '分组不存在' });
       res.json({ ok: true });

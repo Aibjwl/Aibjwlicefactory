@@ -38,24 +38,60 @@
               </template>
             </div>
           </div>
+          <!-- 左：组织架构式分组树 · 右：设备列表 -->
+          <div style="display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;align-items:start">
+          <div class="card">
+            <div class="cam-org-header">
+              <img src="/assets/img/logo.png" class="cam-org-logo" alt="">
+              <div style="min-width:0">
+                <div class="cam-org-comp">监控设备分组</div>
+                <div class="cam-org-sub">{{ cameraDevices.length }} 台设备 · {{ cameraGroups.length }} 个分组</div>
+              </div>
+            </div>
+            <div class="cam-org-tools">
+              <el-input v-model="cameraKw" placeholder="搜索分组、设备、位置" clearable></el-input>
+              <div style="display:flex;gap:6px;margin-top:8px">
+                <el-button size="small" plain style="flex:1" @click="openMonitorDevice('recorder')"><el-icon><Plus/></el-icon>录像机</el-button>
+                <el-button size="small" plain type="success" style="flex:1" @click="openMonitorDevice('camera')"><el-icon><Plus/></el-icon>摄像头</el-button>
+                <el-button size="small" plain type="primary" style="flex:1" @click="cameraGroupDlg.visible = true">分组管理</el-button>
+              </div>
+            </div>
+            <el-tree ref="cameraTree" :data="cameraTree" node-key="id" :default-expanded-keys="['company']"
+              :expand-on-click-node="false" :filter-node-method="filterCameraNode" class="cam-org-tree"
+              empty-text="暂无设备，点上方按钮添加" @node-click="onCameraTreeClick">
+              <template #default="{ data }">
+                <span class="cam-org-row" :class="'r-' + data.type">
+                  <template v-if="data.type === 'company'">
+                    <el-icon class="cam-org-ic comp"><OfficeBuilding/></el-icon>
+                    <span class="cam-org-name">{{ data.label }}</span>
+                    <span class="cam-org-badge">{{ data.count }} 台</span>
+                  </template>
+                  <template v-else-if="data.type === 'group'">
+                    <el-icon class="cam-org-ic"><Folder/></el-icon>
+                    <span class="cam-org-name">{{ data.label }}</span>
+                    <span class="cam-org-badge">{{ data.count }} 台</span>
+                    <span class="cam-org-edit" @click.stop="openMonitorDevice('recorder')" title="在该分组添加设备"><el-icon><Plus/></el-icon></span>
+                  </template>
+                  <template v-else>
+                    <el-icon class="cam-org-ic"><VideoCamera/></el-icon>
+                    <span class="cam-org-name">{{ data.label }}</span>
+                    <span class="cam-org-pos">{{ data.device.DeviceType === 'recorder' ? '录像机' : (data.device.Location || '摄像头') }}</span>
+                    <span class="cam-org-edit" @click.stop="openMonitorDevice(data.device.DeviceType, data.device)">编辑</span>
+                  </template>
+                </span>
+              </template>
+            </el-tree>
+          </div>
           <div class="card">
             <div class="card-h">
-              <h3><el-icon><VideoCamera/></el-icon>录像机与摄像头</h3>
-              <div>
-                <el-button size="small" @click="cameraGroupDlg.visible=true">分组管理</el-button>
-                <el-button size="small" type="primary" @click="openMonitorDevice('recorder')"><el-icon><Plus/></el-icon>添加录像机</el-button>
-                <el-button size="small" type="success" @click="openMonitorDevice('camera')"><el-icon><Plus/></el-icon>添加摄像头</el-button>
+              <h3><el-icon><VideoCamera/></el-icon>设备列表{{ selectedGroupName ? ' · ' + selectedGroupName : '' }}</h3>
+              <div style="display:flex;align-items:center;gap:8px">
+                <el-tag v-if="selectedGroupName" size="small" closable @close="cameraFilterGroup = null">{{ selectedGroupName }}</el-tag>
+                <el-button size="small" @click="loadMonitorDevices">刷新</el-button>
               </div>
             </div>
             <div style="font-size:12px;color:#64748b;margin:-4px 0 12px">
               设备参数：RTSP 地址（IP + 端口 + 账号密码）+ 通道 + 主/子码流；「测流」验证设备经 ZLM 拉流是否可达。
-            </div>
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-              <span style="color:#64748b">监控分组</span>
-              <el-select v-model="cameraFilterGroup" clearable placeholder="全部分组" style="width:220px">
-                <el-option v-for="group in cameraGroups" :key="group.Id" :label="group.Name + '（' + group.DeviceCount + '）'" :value="group.Id"></el-option>
-              </el-select>
-              <el-button text @click="loadMonitorDevices">刷新</el-button>
             </div>
             <el-table :data="filteredCameraDevices" v-loading="cameraLoading" size="small" empty-text="暂无录像机或摄像头信息">
               <el-table-column label="类型" width="92">
@@ -96,5 +132,6 @@
                 </template>
               </el-table-column>
             </el-table>
+          </div>
           </div>
         </template>

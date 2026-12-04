@@ -13,14 +13,17 @@ module.exports = async function initBusinessSchema(q, sha256) {
       Remark VARCHAR(200) NULL,
       CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`).catch(() => {});
-    // 视频监控信息：分组、录像机和 IP 摄像头，仅保存设备资料，不连接视频流。
+    // 视频监控信息：分组（支持多级，ParentId 关联上级分组，组织架构式树形）、录像机和 IP 摄像头。
     await q(`CREATE TABLE IF NOT EXISTS MonitorGroup (
       Id INT AUTO_INCREMENT PRIMARY KEY,
+      ParentId INT NULL,
       Name VARCHAR(60) NOT NULL UNIQUE,
       Note VARCHAR(200) NULL,
       CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`).catch(() => {});
+    // 旧库兼容：已建表但无 ParentId 列时补列
+    await q('ALTER TABLE MonitorGroup ADD COLUMN ParentId INT NULL').catch(() => {});
     await q(`CREATE TABLE IF NOT EXISTS MonitorDevice (
       Id INT AUTO_INCREMENT PRIMARY KEY,
       GroupId INT NULL,

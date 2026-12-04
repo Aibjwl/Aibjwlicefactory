@@ -5,9 +5,16 @@ window.ADMIN_MIXINS['monitor-dev'] = {
   data() {
     return {
       cameraGroups: [], cameraDevices: [], cameraFilterGroup: null, cameraLoading: false,
+      cameraKw: '', // 分组树搜索（过滤树节点，同组织架构）
       cameraDlg: { visible: false, saving: false, form: {} },
       cameraGroupDlg: { visible: false, name: '', saving: false },
     };
+  },
+  watch: {
+    // 分组树搜索（同组织架构 empKw → filter）
+    cameraKw(val) {
+      if (this.$refs.cameraTree) this.$refs.cameraTree.filter(val);
+    },
   },
   computed: {
     filteredCameraDevices() {
@@ -16,6 +23,54 @@ window.ADMIN_MIXINS['monitor-dev'] = {
     },
     cameraParentOptions() {
       return this.cameraDevices.filter(device => device.DeviceType === 'recorder' && device.Id !== this.cameraDlg.form.Id);
+    },
+    // 组织架构式分组树：公司 → 分组（多级）→ 设备；未分组设备直接挂根下
+    cameraTree() {
+      const groups = this.cameraGroups || [];
+      const devicesOf = {};
+      for (const g of groups) devicesOf[g.Id] = [];
+      const orphans = [];
+      for (const d of this.cameraDevices || []) {
+        if (d.GroupId && devicesOf[d.GroupId]) devicesOf[d.GroupId].push(d);
+        else orphans.push(d);
+      }
+      const deviceNode = (d) => ({ id: 'd' + d.Id, label: d.Name, type: 'device', device: d });
+      const groupNodes = {};
+      for (const g of groups) {
+        groupNodes[g.Id] = { id: 'g' + g.Id, label: g.Name, type: 'group', group: g, count: devicesOf[g.Id].length, children: devicesOf[g.Id].map(deviceNode) };
+      }
+      const rootChildren = [];
+      for (const g of groups) {
+        if (g.ParentId && groupNodes[g.ParentId]) groupNodes[g.ParentId].children.unshift(groupNodes[g.Id]);
+        else rootChildren.push(groupNodes[g.Id]);
+      }
+      rootChildren.unshift(...orphans.map(deviceNode));
+      return [{
+        id: 'company', label: (this.sysForm.company || '智染云') + ' · 监控设备', type: 'company',
+        count: (this.cameraDevices || []).length, children: rootChildren,
+      }];
+    },
+    selectedGroupName() {
+      if (this.cameraFilterGroup == null) return null;
+      const g = (this.cameraGroups || []).find((item) => item.Id === this.cameraFilterGroup);
+      return g ? g.Name : null;
+    },
+    // 分组管理对话框用：纯分组树（不含设备节点）
+    groupManageTree() {
+      const groups = this.cameraGroups || [];
+      const nodes = {};
+      for (const g of groups) {
+        nodes[g.Id] = {
+          id: 'mg' + g.Id, label: g.Name, type: 'group', group: g,
+          count: (this.cameraDevices || []).filter((d) => d.GroupId === g.Id).length, children: [],
+        };
+      }
+      const roots = [];
+      for (const g of groups) {
+        if (g.ParentId && nodes[g.ParentId]) nodes[g.ParentId].children.push(nodes[g.Id]);
+        else roots.push(nodes[g.Id]);
+      }
+      return roots;
     },
   },
   methods: {
@@ -271,6 +326,47 @@ window.ADMIN_MIXINS['monitor-dev'] = {
         EP.ElMessage.success('分组已删除，原有设备保留为未分组');
         await this.loadMonitorDevices();
       } catch (e) { EP.ElMessage.error(e.message || '删除分组失败'); }
+    },
+    /* ---------------- 组织架构式分组树 ---------------- */
+    filterCameraNode(value, data) {
+      if (!value) return true;
+      return String(data.label || '').toLowerCase().includes(String(value).toLowerCase());
+    },
+    onCameraTreeClick(data) {
+      if (data.type === 'company') {
+        this.cameraFilterGroup = null; // 公司节点 = 全部设备
+      } else if (data.type === 'group') {
+        this.cameraFilterGroup = data.group.Id;
+      } else if (data.type === 'device') {
+        this.openMonitorDevice(data.device.DeviceType, data.device);
+      }
+    },
+    // 在分组管理树中为某分组添加子分组
+    async addSubGroup(group) {
+      let value;
+      try {
+        const answer = await EP.ElMessageBox.prompt('在「' + group.Name + '」下添加子分组', '添加子分组', {
+          inputPlaceholder: '子分组名称', confirmButtonText: '添加', cancelButtonText: '取消',
+        });
+        value = answer.value;
+      } catch (e) { return; }
+      const name = String(value || '').trim();
+      if (!name) return EP.ElMessage.warning('分组名称不能为空');
+      try {
+        const j = await this.api('/api/admin/monitor-groups', { method: 'POST', body: JSON.stringify({ Name: name, ParentId: group.Id }) });
+        if (!j.ok) throw new Error(j.message || '添加子分组失败');
+        EP.ElMessage.success('子分组已添加');
+        await this.loadMonitorDevices();
+      } catch (e) { EP.ElMessage.error(e.message || '添加子分组失败'); }
+    },
+    // 在分组管理树中确认删除（子分组提升为顶级、设备保留为未分组）
+    async confirmDeleteGroup(group) {
+      try {
+        await EP.ElMessageBox.confirm('删除分组「' + group.Name + '」？其下子分组将提升为顶级分组，挂靠设备变为未分组。', '删除分组', {
+          type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消',
+        });
+      } catch (e) { return; }
+      this.deleteMonitorGroup(group.Id);
     },
   },
 };
