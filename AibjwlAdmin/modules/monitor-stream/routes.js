@@ -12,8 +12,9 @@ const { normalizeZlmApiUrl } = require('../../system/syscfg');
 module.exports = function registerMonitorStream(app, ctx) {
   const { q, getZlmCfg, adminAuth } = ctx;
 
-  const STREAM_APP = 'monitor';           // ZLM 上的应用名（流标识 monitor/devN）
-  const SIGNED = /monitor/;               // 与 monitor-devices 相同的页面角色判定（rolePages.monitor）
+  const STREAM_APP = 'monitor';              // ZLM 上的应用名（流标识 monitor/devN）
+  const VHOST = '__defaultVhost__';          // ZLM 默认虚拟主机：addStreamProxy 必填，delStreamProxy 的 key 也要带
+  const streamFullKey = (streamKey) => VHOST + '/' + STREAM_APP + '/' + streamKey;
 
   // 与 monitor-devices 同款角色检查：具有监控页面权限的登录用户
   function clientMonitorAuth(req, res, next) {
@@ -75,8 +76,12 @@ module.exports = function registerMonitorStream(app, ctx) {
       : (BRAND_RTSP[row.Brand] || BRAND_RTSP.generic)(ch, sub);
     const auth = row.Username
       ? encodeURIComponent(row.Username) + ':' + encodeURIComponent(row.Password || '') + '@' : '';
-    const port = row.Port ? ':' + row.Port : '';
-    return 'rtsp://' + auth + row.Host + port + path;
+    // 旧海康 WebSDK 插件时代的设备记录是 http/80、https/443（浏览器插件登录端口），
+    // ZLM 走的是 RTSP 协议，这些端口一律换成 RTSP 默认 554；用户明确填了 RTSP 端口才保留。
+    const proto = String(row.Protocol || '').toLowerCase();
+    let port = Number(row.Port) || 554;
+    if (proto === 'http' || proto === 'https' || port === 80 || port === 443) port = 554;
+    return (proto === 'rtsps' ? 'rtsps' : 'rtsp') + '://' + auth + row.Host + ':' + port + path;
   }
 
   /* ---------------- 拉流代理管理 ---------------- */
@@ -89,18 +94,22 @@ module.exports = function registerMonitorStream(app, ctx) {
     const ch = Number(channel) || Number(row.Channel) || 1;
     const streamKey = 'dev' + row.Id + (ch > 1 ? 'c' + ch : '');
     const url = rtspUrlOf(row, ch);
-    const key = STREAM_APP + '/' + streamKey;
+    const key = streamFullKey(streamKey);
     const online = (await zlmMediaList(zlm)).some((m) => m.stream === streamKey);
     if (!online || proxyHash.get(streamKey) !== url) {
       if (proxyHash.has(streamKey)) { await zlmApi(zlm, '/index/api/delStreamProxy', { key }).catch(() => {}); }
       const r = await zlmApi(zlm, '/index/api/addStreamProxy', {
-        app: STREAM_APP, stream: streamKey, url,
+        vhost: VHOST, app: STREAM_APP, stream: streamKey, url,
         enable_hls: 0, enable_mp4: 0, enable_ts: 0, enable_fmp4: 0, // 回放暂搁置，不落盘
         enable_rtsp: 1, enable_rtmp: 1,
         timeout_sec: 15, rtp_type: 0, retry_count: -1,
       });
       if (r.code !== 0 && !(r.data && r.data.key && r.data.key === key)) {
-        const e = new Error('拉流失败：' + (r.msg || ('code=' + r.code)) + '（请检查设备网络/账号/码流编码，需 H264）');
+        const msg = String(r.msg || ('code=' + r.code));
+        let hint = '请检查设备网络、账号与码流编码（需 H264）';
+        if (/401|Unauthorized/i.test(msg)) hint = 'RTSP 账号或密码错误（设备返回 401），请在设备管理里核对摄像头的 RTSP 账号密码';
+        else if (/refused|end of file|timeout|unreachable/i.test(msg)) hint = '设备 RTSP 连不上，请检查 IP、554 端口与设备 RTSP 服务是否开启';
+        const e = new Error('拉流失败：' + msg + '（' + hint + '）');
         e.code = 'PROXY_FAIL';
         throw e;
       }
@@ -131,7 +140,7 @@ module.exports = function registerMonitorStream(app, ctx) {
   app.get('/api/monitor/stream-devices', clientMonitorAuth, async (req, res) => {
     try {
       const rows = await q(
-        'SELECT ' + deviceCols + ', (SELECT Name FROM MonitorDeviceGroup g WHERE g.Id = d.GroupId) AS GroupName ' +
+        'SELECT ' + deviceCols + ', (SELECT g.Name FROM MonitorGroup g WHERE g.Id = d.GroupId) AS GroupName ' +
         'FROM MonitorDevice d WHERE Enabled = 1 AND Host IS NOT NULL AND Host <> \'\' ORDER BY GroupId, Id'
       );
       res.json({ ok: true, data: rows.map(deviceToPublic) });
@@ -148,7 +157,7 @@ module.exports = function registerMonitorStream(app, ctx) {
         ok: true,
         data: {
           Id: rows[0].Id, Name: rows[0].Name,
-          Signaling: zlm.apiUrl + '/index/api/webrtc?app=' + STREAM_APP + '&stream=' + streamKey + '&type=play',
+          Signaling: zlm.apiUrl + '/index/api/webrtc?app=' + STREAM_APP + '&stream=' + streamKey + '&type=play&vhost=' + VHOST,
           StreamKey: streamKey,
         },
       });
@@ -166,7 +175,7 @@ module.exports = function registerMonitorStream(app, ctx) {
       const zlm = await getZlmCfg();
       proxyHash.delete(streamKey);
       if (zlm.apiUrl) {
-        await zlmApi(zlm, '/index/api/delStreamProxy', { key: STREAM_APP + '/' + streamKey }).catch(() => {});
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key: streamFullKey(streamKey) }).catch(() => {});
       }
       res.json({ ok: true });
     } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
@@ -200,8 +209,8 @@ module.exports = function registerMonitorStream(app, ctx) {
       const rows = await q('SELECT ' + deviceCols + ' FROM MonitorDevice WHERE Id = ?', [req.params.id]);
       if (!rows.length) return res.status(404).json({ ok: false, message: '设备不存在' });
       const { zlm, streamKey } = await ensureProxy(rows[0], req.query.channel);
-      // 拉流注册后稍等码流到达
-      await new Promise((r) => setTimeout(r, 2500));
+      // 拉流注册后稍等码流到达（海康首次拉流略慢）
+      await new Promise((r) => setTimeout(r, 3500));
       const item = (await zlmMediaList(zlm)).find((m) => m.stream === streamKey);
       const video = item && (item.tracks || []).find((t) => t.codec_id_name && /H264|H265|VP8|VP9|AV1/i.test(t.codec_id_name || ''));
       const isH265 = !!(item && (item.tracks || []).some((t) => /H265/i.test(t.codec_id_name || '')));
@@ -228,7 +237,7 @@ module.exports = function registerMonitorStream(app, ctx) {
       const zlm = await getZlmCfg();
       proxyHash.delete(streamKey);
       if (zlm.apiUrl) {
-        await zlmApi(zlm, '/index/api/delStreamProxy', { key: STREAM_APP + '/' + streamKey }).catch(() => {});
+        await zlmApi(zlm, '/index/api/delStreamProxy', { key: streamFullKey(streamKey) }).catch(() => {});
       }
       res.json({ ok: true });
     } catch (e) { res.status(500).json({ ok: false, message: e.message }); }
